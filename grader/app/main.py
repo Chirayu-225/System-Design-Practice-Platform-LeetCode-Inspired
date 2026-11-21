@@ -128,8 +128,9 @@ async def _within(deadline: Deadline, coro):
 
 @app.get("/health")
 async def health(settings: Settings = Depends(get_settings)) -> dict:
+    # env_overrides lists names only, so it is safe to show in Spring's /actuator/health.
     return {"status": "ok", "mode": settings.mode, "providers": list(settings.providers),
-            "contract_version": CONTRACT_VERSION}
+            "contract_version": CONTRACT_VERSION, "env_overrides": list(settings.env_overrides)}
 
 
 @app.post("/grade", response_model=GradeResponse, dependencies=GUARDS)

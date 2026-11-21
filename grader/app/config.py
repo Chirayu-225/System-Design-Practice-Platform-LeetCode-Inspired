@@ -4,12 +4,31 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
+ENV_FILE = ROOT / ".env"
 
-# One .env at the project root, shared with the Spring app. Real environment variables win over the file.
-load_dotenv(ROOT / ".env", override=False)
+# Settings where a silent override is dangerous: a stale key or token in the OS environment
+# makes every call fail with PROVIDER_CONFIG or INVALID_TOKEN, and nothing says why.
+WATCHED = ("GEMINI_API_KEY", "GROQ_API_KEY", "GRADER_TOKEN", "LLM_PROVIDERS", "GEMINI_MODEL", "GROQ_MODEL")
+
+
+def find_env_overrides(file_values: dict, environ: dict) -> list[str]:
+    """Names (never values) of watched settings whose OS value differs from the one in .env."""
+    return sorted(
+        name for name in WATCHED
+        if file_values.get(name) and environ.get(name) is not None
+        and environ[name].strip() != file_values[name].strip()
+    )
+
+
+# Must be computed BEFORE load_dotenv, which copies .env into os.environ for unset names.
+ENV_OVERRIDES = find_env_overrides(dotenv_values(ENV_FILE) if ENV_FILE.exists() else {}, dict(os.environ))
+
+# One .env at the project root, shared with the Spring app. Real environment variables win over the
+# file (the usual convention, so a deployment can override a file), but we warn when that happens.
+load_dotenv(ENV_FILE, override=False)
 
 log = logging.getLogger("grader")
 
@@ -32,6 +51,7 @@ class Settings:
     default_timeout_ms: int  # used only if the caller sends no X-Timeout-Ms
     stub_fail_rate: float  # stub mode: probability of a simulated outage (for testing retries)
     stub_delay_s: float  # stub mode: simulated latency
+    env_overrides: tuple[str, ...] = ()  # names of .env settings overridden by the OS environment
 
 
 def _env(name: str, default: str = "") -> str:
@@ -49,6 +69,11 @@ def validate_token(token: str) -> str:
 
 @lru_cache
 def get_settings() -> Settings:
+    for name in ENV_OVERRIDES:
+        log.warning(
+            "%s is set in the Windows/OS environment with a DIFFERENT value than in .env, and the OS value "
+            "wins. If grading fails with PROVIDER_CONFIG or INVALID_TOKEN, delete the OS variable "
+            "(reg delete HKCU\\Environment /v %s /f) and open a new terminal.", name, name)
     mode = _env("GRADER_MODE", "llm").lower()
     if mode not in ("llm", "stub"):
         raise RuntimeError(f"GRADER_MODE must be 'llm' or 'stub', got {mode!r}")
@@ -84,4 +109,5 @@ def get_settings() -> Settings:
         default_timeout_ms=int(_env("GRADER_DEFAULT_TIMEOUT_MS", "90000")),
         stub_fail_rate=float(_env("STUB_FAIL_RATE", "0")),
         stub_delay_s=float(_env("STUB_DELAY_S", "0")),
+        env_overrides=tuple(ENV_OVERRIDES),
     )

@@ -38,7 +38,8 @@ server:
   shutdown: graceful
 
 grader:
-  base-url: ${GRADER_URL:http://127.0.0.1:8000}
+  # GRADER_PORT comes from .env (same value run.cmd starts uvicorn on). GRADER_URL overrides the whole URL.
+  base-url: ${GRADER_URL:http://127.0.0.1:${GRADER_PORT:8001}}
   # No default on purpose: the app refuses to start without a strong token (see GraderProperties).
   token: ${GRADER_TOKEN:}
   connect-timeout: 3s

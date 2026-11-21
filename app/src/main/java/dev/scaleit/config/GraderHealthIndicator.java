@@ -22,7 +22,10 @@ public class GraderHealthIndicator implements HealthIndicator {
 
     public GraderHealthIndicator(RestClient.Builder builder, GraderProperties props) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build());
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(1))
+                        .version(HttpClient.Version.HTTP_1_1) // same as GraderConfig: uvicorn is HTTP/1.1 only
+                        .build());
         factory.setReadTimeout(Duration.ofSeconds(2));
         this.client = builder.baseUrl(props.baseUrl()).requestFactory(factory).build();
     }

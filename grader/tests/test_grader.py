@@ -249,3 +249,35 @@ async def test_groq_success_parses_text_and_usage():
     async with httpx.AsyncClient(transport=transport) as c:
         r = await GroqProvider("k", "llama", c).complete("s", "u", json_mode=True, timeout=5)
     assert (r.text, r.model, r.input_tokens, r.output_tokens) == ("{}", "groq/llama", 12, 3)
+
+
+# ---------- OS environment overriding .env ----------
+
+def test_detects_os_values_that_override_env_file():
+    from app.config import find_env_overrides
+    file_values = {"GEMINI_API_KEY": "from-file", "GROQ_API_KEY": "same", "GRADER_TOKEN": ""}
+    environ = {"GEMINI_API_KEY": "stale-from-windows", "GROQ_API_KEY": "same ", "GRADER_TOKEN": "x", "PATH": "p"}
+    # Different value -> reported. Same value (modulo whitespace), empty in file, or unwatched -> not reported.
+    assert find_env_overrides(file_values, environ) == ["GEMINI_API_KEY"]
+
+
+def test_health_reports_override_names_never_values(client):
+    body = client.get("/health").json()
+    assert isinstance(body["env_overrides"], list)
+    assert TOKEN not in str(body)
+
+
+# ---------- eval harness summary ----------
+
+def test_eval_summary_flags_bias_and_bad_ordering():
+    from evals.run import summarize
+
+    def row(case_id, mean, band):
+        return {"id": case_id, "problem": case_id.rsplit("-", 1)[0], "band": band, "mean": mean,
+                "stdev": 0.5, "in_band": band[0] <= mean <= band[1], "errors": []}
+
+    rows = [row("p-weak", 3.0, [0, 4.5]), row("p-medium", 2.0, [4, 7.5]), row("p-strong", 8.0, [7, 10])]
+    s = summarize("groq", rows)
+    assert s["tier_bias"]["medium"] == -3.75  # 2.0 vs a band centred on 5.75
+    assert s["ordering"] == "0/1" and s["order_failures"]
+    assert s["band_accuracy"] == 0.67

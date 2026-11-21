@@ -1,23 +1,30 @@
 """
 Eval harness: does the grader give the scores it should, and does it give them consistently?
 
-Runs every golden answer in cases.json through the real LLM grader N times and reports:
+Runs every golden answer in cases.json through the real LLM grader, once per provider (no failover,
+so every score is attributed to one model), N times each, and reports per provider:
   - band accuracy: is the mean score inside the expected band?
-  - spread: standard deviation across repeated runs of the same answer (lower = more consistent)
-  - ordering: for each problem, does weak < medium < strong hold?
+  - spread:        standard deviation across repeats of the same answer (lower = more consistent)
+  - ordering:      for each problem, does weak < medium < strong hold?
+  - tier bias:     mean distance from the band's centre for weak / medium / strong answers
+                   (e.g. "medium -2.6" means medium answers score 2.6 below the middle of their band)
+For every case outside its band it prints the per-dimension scores and the grader's comments,
+which is what you need to decide: is the prompt miscalibrated, or is the band wrong?
 
 Usage (from the grader folder, with real keys in .env):
-    .venv\\Scripts\\python -m evals.run                     # all cases, 2 repeats
-    .venv\\Scripts\\python -m evals.run --repeats 3
-    .venv\\Scripts\\python -m evals.run --provider groq     # compare providers
-    .venv\\Scripts\\python -m evals.run --case url-strong
+    .venv\\Scripts\\python -m evals.run                          # every provider with a key, 3 repeats
+    .venv\\Scripts\\python -m evals.run --providers groq --repeats 2
+    .venv\\Scripts\\python -m evals.run --case flash-medium --repeats 5
+    .venv\\Scripts\\python -m evals.run --failover               # the normal gemini->groq router, as in production
 
-Each case costs one LLM call per repeat (two if the JSON needs repair), so keep runs small on free tiers.
+Each case costs one LLM call per repeat per provider (two if the JSON needs repair). The full suite at
+3 repeats with 2 providers is about 72 calls, so on free tiers use --case or --providers while iterating.
 Results are saved to evals/results/ so you can compare prompt versions over time.
 """
 
 import argparse
 import asyncio
+import dataclasses
 import json
 import os
 import re
@@ -29,6 +36,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SEED_SQL = HERE.parents[1] / "app" / "src" / "main" / "resources" / "db" / "migration" / "V2__seed_problems.sql"
+TIERS = ("weak", "medium", "strong")
 
 # ('slug', 'title', 'CATEGORY', 'LEVEL', $p$prompt$p$, $r$rubric$r$::jsonb)
 _ROW = re.compile(r"\('([^']+)',\s*'((?:[^']|'')+)',\s*'([A-Z_]+)',\s*'([A-Z]+)',\s*\$p\$(.*?)\$p\$,\s*\$r\$(.*?)\$r\$::jsonb\)", re.S)
@@ -47,27 +55,124 @@ def load_problems() -> dict:
     return problems
 
 
+def tier_of(case_id: str) -> str:
+    return case_id.rsplit("-", 1)[1]
+
+
+def summarize(label: str, rows: list[dict]) -> dict:
+    """Band accuracy, consistency, ordering and per-tier bias for one provider's rows."""
+    scored = [r for r in rows if r["mean"] is not None]
+
+    order_ok, order_total, order_failures = 0, 0, []
+    by_problem: dict = {}
+    for r in scored:
+        by_problem.setdefault(r["problem"], {})[tier_of(r["id"])] = r["mean"]
+    for slug, t in by_problem.items():
+        if all(k in t for k in TIERS):
+            order_total += 1
+            if t["weak"] < t["medium"] < t["strong"]:
+                order_ok += 1
+            else:
+                order_failures.append(f"{slug}: weak {t['weak']} / medium {t['medium']} / strong {t['strong']}")
+
+    bias = {}
+    for tier in TIERS:
+        offsets = [r["mean"] - sum(r["band"]) / 2 for r in scored if tier_of(r["id"]) == tier]
+        if offsets:
+            bias[tier] = round(statistics.mean(offsets), 2)
+
+    return {
+        "provider": label,
+        "cases": len(rows),
+        "band_accuracy": round(sum(r["in_band"] for r in rows) / len(rows), 2) if rows else 0,
+        "mean_stdev": round(statistics.mean(r["stdev"] for r in scored), 2) if scored else None,
+        "ordering": f"{order_ok}/{order_total}",
+        "order_failures": order_failures,
+        "tier_bias": bias,
+        "errors": sum(len(r["errors"]) for r in rows),
+    }
+
+
+def explain_miss(row: dict) -> None:
+    """Why did this case land outside its band? Mean score per dimension, plus the grader's own words."""
+    runs = row["runs"]
+    if not runs:
+        return
+    keys = [d["key"] for d in runs[0]["dimensions"]]
+    for key in keys:
+        scores = [next(d["score"] for d in run["dimensions"] if d["key"] == key) for run in runs]
+        comment = next(d["comment"] for d in runs[0]["dimensions"] if d["key"] == key)
+        print(f"        {key:<22} {statistics.mean(scores):>4.1f}  {comment[:150]}")
+    for gap in runs[0]["gaps"][:4]:
+        print(f"        gap: {gap[:150]}")
+
+
+async def run_suite(label: str, settings, cases: list[dict], problems: dict, repeats: int, sleep_s: float) -> list[dict]:
+    import httpx
+
+    from app.errors import Deadline, GradingError
+    from app.grader import LLMGrader
+    from app.providers import build_router
+    from app.schemas import GradeRequest
+
+    print(f"\n=== {label}: {len(cases)} cases x {repeats} repeats")
+    rows = []
+    async with httpx.AsyncClient() as client:
+        grader = LLMGrader(settings, build_router(settings, client))
+        for case in cases:
+            req = GradeRequest.model_validate({**problems[case["problem"]], "answer": case["answer"]})
+            runs, errors = [], []
+            for _ in range(repeats):
+                try:
+                    result = await grader.grade(req, Deadline(90))
+                    runs.append({
+                        "overall": result.overall,
+                        "model": result.model,
+                        "dimensions": [{"key": d.key.value, "score": d.score, "comment": d.comment}
+                                       for d in result.dimensions],
+                        "strengths": result.strengths,
+                        "gaps": result.gaps,
+                        "tokens": [result.usage.input_tokens, result.usage.output_tokens],
+                    })
+                except GradingError as e:
+                    errors.append(e.code)
+                time.sleep(sleep_s)
+
+            scores = [r["overall"] for r in runs]
+            lo, hi = case["band"]
+            mean = statistics.mean(scores) if scores else None
+            row = {
+                "id": case["id"], "problem": case["problem"], "band": case["band"], "scores": scores,
+                "mean": round(mean, 2) if mean is not None else None,
+                "stdev": round(statistics.pstdev(scores), 2) if len(scores) > 1 else 0.0,
+                "in_band": mean is not None and lo <= mean <= hi,
+                "errors": errors, "runs": runs,
+            }
+            rows.append(row)
+            mark = "PASS" if row["in_band"] else ("ERR " if mean is None else "MISS")
+            print(f"{mark}  {case['id']:<16} band {lo:>4}-{hi:<4} mean {row['mean']!s:>5}  "
+                  f"stdev {row['stdev']:<4} scores {scores} {('errors ' + str(errors)) if errors else ''}")
+            if mark == "MISS":
+                explain_miss(row)
+    return rows
+
+
 async def main() -> int:
+    # Model comments can contain characters (e.g. U+2011) that a redirected Windows stdout (cp1252) can't encode.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--repeats", type=int, default=2)
+    ap.add_argument("--repeats", type=int, default=3, help="runs per case; 3+ is needed to measure consistency")
     ap.add_argument("--case", help="run only this case id")
-    ap.add_argument("--provider", choices=["gemini", "groq"], help="use only this provider (default: LLM_PROVIDERS)")
+    ap.add_argument("--providers", help="comma-separated, each run separately (default: every provider with a key)")
+    ap.add_argument("--failover", action="store_true", help="one suite through the normal failover router instead")
     ap.add_argument("--sleep", type=float, default=float(os.getenv("EVAL_SLEEP_S", "4")),
                     help="seconds between calls, to stay under free-tier rate limits")
     args = ap.parse_args()
 
-    if args.provider:
-        os.environ["LLM_PROVIDERS"] = args.provider
     os.environ["GRADER_MODE"] = "llm"
-
-    import httpx
-
     from app.config import get_settings
-    from app.errors import Deadline, GradingError
-    from app.grader import LLMGrader
     from app.prompts import PROMPT_VERSION
-    from app.providers import build_router
-    from app.schemas import GradeRequest
 
     settings = get_settings()
     problems = load_problems()
@@ -78,66 +183,39 @@ async def main() -> int:
             print(f"no case {args.case!r}")
             return 2
 
-    rows = []
-    async with httpx.AsyncClient() as client:
-        grader = LLMGrader(settings, build_router(settings, client))
-        for case in cases:
-            req = GradeRequest.model_validate({**problems[case["problem"]], "answer": case["answer"]})
-            scores, models, errors = [], set(), []
-            for _ in range(args.repeats):
-                try:
-                    result = await grader.grade(req, Deadline(90))
-                    scores.append(result.overall)
-                    models.add(result.model)
-                except GradingError as e:
-                    errors.append(e.code)
-                time.sleep(args.sleep)
-            lo, hi = case["band"]
-            mean = statistics.mean(scores) if scores else None
-            row = {
-                "id": case["id"], "problem": case["problem"], "band": case["band"], "scores": scores,
-                "mean": round(mean, 2) if mean is not None else None,
-                "stdev": round(statistics.pstdev(scores), 2) if len(scores) > 1 else 0.0,
-                "in_band": mean is not None and lo <= mean <= hi,
-                "models": sorted(models), "errors": errors,
-            }
-            rows.append(row)
-            mark = "PASS" if row["in_band"] else "FAIL"
-            print(f"{mark}  {case['id']:<16} band {lo:>4}-{hi:<4} mean {row['mean']!s:>5}  "
-                  f"stdev {row['stdev']:<4} scores {scores} {('errors ' + str(errors)) if errors else ''}")
+    if args.failover:
+        suites = [("failover:" + "+".join(settings.providers), settings)]
+    else:
+        wanted = [p.strip() for p in args.providers.split(",")] if args.providers else list(settings.providers)
+        missing = [p for p in wanted if p not in settings.providers]
+        if missing:
+            print(f"no API key configured for {missing}; available: {list(settings.providers)}")
+            return 2
+        # One provider per suite, no failover: a score is only meaningful if you know which model gave it.
+        suites = [(p, dataclasses.replace(settings, providers=(p,))) for p in wanted]
 
-    # weak < medium < strong, per problem
-    order_ok, order_total = 0, 0
-    by_problem: dict = {}
-    for r in rows:
-        by_problem.setdefault(r["problem"], {})[r["id"].rsplit("-", 1)[1]] = r["mean"]
-    for slug, tiers in by_problem.items():
-        if all(tiers.get(t) is not None for t in ("weak", "medium", "strong")):
-            order_total += 1
-            if tiers["weak"] < tiers["medium"] < tiers["strong"]:
-                order_ok += 1
-            else:
-                print(f"ORDER {slug}: weak {tiers['weak']} / medium {tiers['medium']} / strong {tiers['strong']}")
+    results = {}
+    for label, suite_settings in suites:
+        results[label] = await run_suite(label, suite_settings, cases, problems, args.repeats, args.sleep)
 
-    scored = [r for r in rows if r["mean"] is not None]
-    summary = {
-        "prompt_version": PROMPT_VERSION,
-        "providers": list(settings.providers),
-        "repeats": args.repeats,
-        "band_accuracy": round(sum(r["in_band"] for r in rows) / len(rows), 2) if rows else 0,
-        "mean_stdev": round(statistics.mean(r["stdev"] for r in scored), 2) if scored else None,
-        "ordering": f"{order_ok}/{order_total}",
-        "errors": sum(len(r["errors"]) for r in rows),
-    }
-    print("\nSUMMARY", json.dumps(summary))
+    summaries = [summarize(label, rows) for label, rows in results.items()]
+    print(f"\nSUMMARY  prompt {PROMPT_VERSION}, {args.repeats} repeats")
+    for s in summaries:
+        print(f"  {s['provider']:<22} band_accuracy {s['band_accuracy']:<5} mean_stdev {s['mean_stdev']!s:<5} "
+              f"ordering {s['ordering']:<5} tier_bias {s['tier_bias']} errors {s['errors']}")
+        for f in s["order_failures"]:
+            print(f"    ORDER {f}")
 
     out = HERE / "results"
     out.mkdir(exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    path = out / f"{stamp}-{PROMPT_VERSION}-{'+'.join(settings.providers)}.json"
-    path.write_text(json.dumps({"summary": summary, "cases": rows}, indent=1), encoding="utf-8")
+    path = out / f"{stamp}-{PROMPT_VERSION}-{'+'.join(results)}.json".replace(":", "_")
+    path.write_text(json.dumps({"prompt_version": PROMPT_VERSION, "repeats": args.repeats,
+                                "summaries": summaries, "results": results}, indent=1), encoding="utf-8")
     print(f"saved {path.relative_to(HERE.parent)}")
-    return 0 if summary["band_accuracy"] >= 0.75 and order_ok == order_total else 1
+
+    ok = all(s["band_accuracy"] >= 0.75 and not s["order_failures"] and s["errors"] == 0 for s in summaries)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
