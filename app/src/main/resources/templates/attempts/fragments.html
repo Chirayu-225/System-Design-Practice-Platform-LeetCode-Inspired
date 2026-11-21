@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<div th:fragment="validation-error" class="alert error" th:text="${error}">Validation error</div>
+
+<!--
+  Response to a successful submit: the result panel, plus a NEW idempotency key for the form
+  (hx-swap-oob replaces the hidden input by id). The old key now belongs to this attempt; reusing
+  it would replay this submission instead of creating a new one.
+-->
+<th:block th:fragment="submitted">
+    <div th:replace="~{attempts/fragments :: result}"></div>
+    <input type="hidden" id="idempotency-key" name="idempotencyKey" th:value="${nextIdempotencyKey}" hx-swap-oob="true">
+</th:block>
+
+<!--
+  One fragment, three states. While PENDING it polls itself every 2s and
+  replaces itself (outerHTML); the GRADED/FAILED versions carry no hx-* attributes,
+  so polling stops on its own.
+-->
+<div th:fragment="result" class="panel ticks report"
+     th:attr="hx-get=${attempt.pending} ? @{/attempts/{id}/result(id=${attempt.id})} : null,
+              hx-trigger=${attempt.pending} ? 'every 2s' : null,
+              hx-swap=${attempt.pending} ? 'outerHTML' : null">
+
+    <div th:if="${attempt.pending}" class="pending">
+        <div class="radar" aria-hidden="true"></div>
+        <div>
+            <strong>Reviewing your design…</strong>
+            <ul class="steps">
+                <li>parsing design</li>
+                <li>scoring against rubric</li>
+                <li>drafting improvements</li>
+            </ul>
+        </div>
+    </div>
+
+    <div th:if="${attempt.failed}" class="panel-body">
+        <div class="alert error">
+            <strong>Review failed.</strong> <span th:text="${attempt.errorMessage}">reason</span>
+            <p>Your answer was saved. Submit again to retry.
+                <span class="small muted" th:if="${attempt.errorCode}" th:text="'(code: ' + ${attempt.errorCode} + ', attempt ' + ${attempt.id} + ')'">(code)</span></p>
+        </div>
+    </div>
+
+    <th:block th:if="${attempt.graded}"
+              th:with="g=${attempt.grade}, s=${attempt.overallScore},
+                       tone=${s >= 8} ? 'good' : (${s >= 5} ? 'mid' : 'low')">
+
+        <div class="report-head">
+            <div class="gauge" th:classappend="${tone}">
+                <svg viewBox="0 0 100 100" aria-hidden="true">
+                    <circle class="track" cx="50" cy="50" r="42"/>
+                    <circle class="value" cx="50" cy="50" r="42"
+                            th:attr="stroke-dasharray=${s.doubleValue() * 26.389} + ' 263.89'"/>
+                </svg>
+                <div class="center">
+                    <span class="big" th:text="${#numbers.formatDecimal(s, 1, 1)}">7.5</span>
+                    <span class="of">/ 10</span>
+                </div>
+            </div>
+            <div>
+                <div class="eyebrow">Review report</div>
+                <div class="verdict" th:classappend="${tone}"
+                     th:text="${s >= 8.5} ? 'Excellent design' : (${s >= 7} ? 'Solid design' : (${s >= 5} ? 'Developing' : 'Needs work'))">Solid design</div>
+                <div class="small muted" th:text="'Scored on ' + ${g.dimensions().size()} + ' dimensions against the ' + ${attempt.problem.level.label()} + ' rubric'">Scored on 6 dimensions</div>
+            </div>
+            <span class="model-tag" th:text="${g.model()}"
+                  th:title="'prompt ' + ${attempt.promptVersion ?: 'n/a'} + ' · ' + ${attempt.inputTokens} + ' in / ' + ${attempt.outputTokens} + ' out tokens'">model</span>
+        </div>
+
+        <div class="metrics">
+            <div class="metric" th:each="d, st : ${g.dimensions()}"
+                 th:classappend="${d.score() >= 8} ? 'good' : (${d.score() >= 5} ? 'mid' : 'low')">
+                <div class="metric-head">
+                    <span><span class="k" th:text="'D' + ${st.count}">D1</span><span class="name"
+                            th:text="${@fmt.dimensionLabel(d.key())}">Dimension</span></span>
+                    <span class="val" th:text="${d.score()} + '/10'">7/10</span>
+                </div>
+                <div class="segments" aria-hidden="true">
+                    <i th:each="i : ${#numbers.sequence(1, 10)}" th:classappend="${i <= d.score()} ? 'on'"></i>
+                </div>
+                <p th:text="${d.comment()}">comment</p>
+            </div>
+        </div>
+
+        <div class="findings">
+            <div class="strengths">
+                <h3>Strengths <span class="count" th:text="${g.strengths().size()}">3</span></h3>
+                <ul><li th:each="x : ${g.strengths()}" th:text="${x}">strength</li></ul>
+            </div>
+            <div class="gaps">
+                <h3>Gaps <span class="count" th:text="${g.gaps().size()}">3</span></h3>
+                <ul><li th:each="x : ${g.gaps()}" th:text="${x}">gap</li></ul>
+            </div>
+        </div>
+
+        <div th:replace="~{attempts/fragments :: improvement}"></div>
+    </th:block>
+</div>
+
+<!--
+  The improvement runs as a separate job after the score is saved, so the score shows first
+  and a failed improvement never costs you the grade. Polls itself while PENDING, like the result.
+-->
+<div th:fragment="improvement" class="improvement" th:id="'improvement-' + ${attempt.id}"
+     th:attr="hx-get=${attempt.improvementPending} ? @{/attempts/{id}/improvement(id=${attempt.id})} : null,
+              hx-trigger=${attempt.improvementPending} ? 'every 3s' : null,
+              hx-swap=${attempt.improvementPending} ? 'outerHTML' : null">
+
+    <div th:if="${attempt.improvementPending}" class="pending">
+        <div class="radar" aria-hidden="true"></div>
+        <div><strong>Drafting improvements…</strong>
+            <div class="small muted">Your score is saved. The improved answer arrives in a moment.</div></div>
+    </div>
+
+    <div th:if="${attempt.improvementFailed}" class="alert error">
+        Couldn't generate the improved answer this time. Your score above is saved.
+        <span class="small muted" th:text="'(code: ' + ${attempt.errorCode} + ')'">(code)</span>
+    </div>
+
+    <th:block th:if="${attempt.improvement != null}" th:switch="${attempt.improvement.kind()}">
+        <th:block th:case="'FULL_REWRITE'">
+            <div class="eyebrow">Reference answer</div>
+            <h3>A stronger version of your design</h3>
+            <div class="md" th:utext="${@markdown.render(attempt.improvement.content())}"></div>
+        </th:block>
+        <th:block th:case="'STAFF_ADDITIONS'">
+            <div class="eyebrow">Staff-level review</div>
+            <h3>What a staff engineer would add</h3>
+            <div class="md" th:utext="${@markdown.render(attempt.improvement.content())}"></div>
+        </th:block>
+        <div th:case="*" class="alert good">Strong answer. There's nothing substantive to add.</div>
+    </th:block>
+</div>
+
+</body>
+</html>

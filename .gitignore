@@ -1,0 +1,17 @@
+# Java
+app/target/
+*.class
+.idea/
+*.iml
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+grader/evals/results/
+
+# Secrets: every .env in any folder (only .env.example is committed)
+.env

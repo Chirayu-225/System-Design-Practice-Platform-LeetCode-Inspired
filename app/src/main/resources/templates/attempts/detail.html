@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Review #' + ${attempt.id})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('history')}"></header>
+
+<main class="page">
+    <div class="container">
+        <div class="crumbs">
+            <a th:href="@{/attempts}">history</a><span class="sep">/</span>
+            <span th:text="'review-' + ${attempt.id}">review-1</span>
+        </div>
+
+        <div class="problem-header">
+            <div>
+                <div class="eyebrow" th:text="'Review #' + ${attempt.id} + ' · ' + ${@fmt.dateTime(attempt.createdAt)}">Review</div>
+                <h1 th:text="${attempt.problem.title}">Problem</h1>
+                <div class="meta">
+                    <th:block th:replace="~{fragments/layout :: category-tag(${attempt.problem.category})}"></th:block>
+                    <th:block th:replace="~{fragments/layout :: level-tag(${attempt.problem.level})}"></th:block>
+                </div>
+            </div>
+            <a class="btn btn-ghost" th:href="@{/problems/{slug}(slug=${attempt.problem.slug})}">Try again <span aria-hidden="true">→</span></a>
+        </div>
+
+        <div id="result" th:insert="~{attempts/fragments :: result}"></div>
+
+        <details class="panel ticks your-answer" style="margin-top:1.4rem" open>
+            <summary class="panel-head">
+                <span class="eyebrow">Your submission</span>
+            </summary>
+            <div class="panel-body md" th:utext="${@markdown.render(attempt.answer)}"></div>
+        </details>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

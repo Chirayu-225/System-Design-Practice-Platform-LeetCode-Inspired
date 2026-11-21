@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Problems')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('problems')}"></header>
+
+<main>
+    <div class="container">
+        <section class="hero">
+            <div>
+                <div class="eyebrow">System design practice<span class="sep">//</span>AI-reviewed</div>
+                <h1>Design systems that <span class="hl">scale</span>. Get reviewed like it's the real round.</h1>
+                <p class="lead">Work through problems in databases, backend engineering, AI engineering and AI security.
+                    Every answer is scored on six dimensions against a rubric calibrated to your level.</p>
+                <div class="hero-actions">
+                    <a class="btn btn-primary" href="#problem-set">Browse problems <span aria-hidden="true">→</span></a>
+                    <a class="btn btn-ghost" th:href="@{/attempts}">View your history</a>
+                </div>
+                <div class="stats">
+                    <div class="stat"><div class="num" th:text="${totalProblems}">12</div><div class="lbl">Problems</div></div>
+                    <div class="stat"><div class="num" th:text="${categories.length}">4</div><div class="lbl">Domains</div></div>
+                    <div class="stat"><div class="num" th:text="${levels.length}">3</div><div class="lbl">Levels</div></div>
+                    <div class="stat"><div class="num" th:text="${gradedCount}">0</div><div class="lbl">Reviews</div></div>
+                </div>
+            </div>
+
+            <!-- Decorative architecture diagram -->
+            <div class="panel ticks hero-diagram" aria-hidden="true">
+                <svg viewBox="0 0 460 290">
+                    <rect class="dg-zone" x="208" y="34" width="246" height="236" rx="10"/>
+                    <text class="dg-zone-label" x="220" y="50">REGION · AP-SOUTH-1</text>
+
+                    <path class="dg-edge" d="M80 150 H110"/>
+                    <path class="dg-edge" d="M190 150 C208 150 207 92 228 92"/>
+                    <path class="dg-edge" d="M190 150 C208 150 207 208 228 208"/>
+                    <path class="dg-edge" d="M318 92 H346"/>
+                    <path class="dg-edge" d="M318 208 H346"/>
+                    <path class="dg-edge" d="M391 110 V132"/>
+                    <path class="dg-edge" d="M318 200 C332 200 330 150 346 150"/>
+
+                    <path class="dg-flow" d="M80 150 H110"/>
+                    <path class="dg-flow" d="M190 150 C208 150 207 92 228 92"/>
+                    <path class="dg-flow" d="M318 92 H346"/>
+                    <path class="dg-flow" d="M190 150 C208 150 207 208 228 208"/>
+                    <path class="dg-flow" d="M318 208 H346"/>
+
+                    <g class="dg-node" transform="translate(10 132)">
+                        <rect width="70" height="36" rx="6"/>
+                        <text x="35" y="16" text-anchor="middle">CLIENT</text>
+                        <text class="sub" x="35" y="28" text-anchor="middle">web · mobile</text>
+                    </g>
+                    <g class="dg-node accent" transform="translate(110 132)">
+                        <rect width="80" height="36" rx="6"/>
+                        <text x="40" y="16" text-anchor="middle">GATEWAY</text>
+                        <text class="sub" x="40" y="28" text-anchor="middle">auth · limits</text>
+                    </g>
+                    <g class="dg-node" transform="translate(228 74)">
+                        <rect width="90" height="36" rx="6"/>
+                        <text x="45" y="16" text-anchor="middle">WRITE SVC</text>
+                        <text class="sub" x="45" y="28" text-anchor="middle">x3 replicas</text>
+                    </g>
+                    <g class="dg-node" transform="translate(228 190)">
+                        <rect width="90" height="36" rx="6"/>
+                        <text x="45" y="16" text-anchor="middle">READ SVC</text>
+                        <text class="sub" x="45" y="28" text-anchor="middle">autoscaled</text>
+                    </g>
+                    <g class="dg-node" transform="translate(346 74)">
+                        <rect width="90" height="36" rx="6"/>
+                        <text x="45" y="16" text-anchor="middle">PRIMARY DB</text>
+                        <text class="sub" x="45" y="28" text-anchor="middle">sharded</text>
+                    </g>
+                    <g class="dg-node" transform="translate(346 132)">
+                        <rect width="90" height="36" rx="6"/>
+                        <text x="45" y="16" text-anchor="middle">REPLICA</text>
+                        <text class="sub" x="45" y="28" text-anchor="middle">async</text>
+                    </g>
+                    <g class="dg-node accent" transform="translate(346 190)">
+                        <rect width="90" height="36" rx="6"/>
+                        <text x="45" y="16" text-anchor="middle">CACHE</text>
+                        <text class="sub" x="45" y="28" text-anchor="middle">p99 &lt; 5ms</text>
+                    </g>
+
+                    <text class="dg-zone-label" x="12" y="250">LATENCY BUDGET</text>
+                    <text class="dg-zone-label" x="12" y="263">p99 &lt; 200 ms</text>
+                </svg>
+            </div>
+        </section>
+    </div>
+
+    <div class="container page" id="problem-set">
+        <!-- Swapped as a whole by HTMX so filter chips and rows stay in sync -->
+        <section id="board" th:fragment="board">
+            <div class="section-head">
+                <div>
+                    <div class="eyebrow">Problem set</div>
+                    <h2>Choose a problem
+                        <span class="muted small mono" th:text="'(' + ${problems.size()} + ')'">(12)</span></h2>
+                </div>
+            </div>
+
+            <div class="filters">
+                <div class="filter-row">
+                    <span class="label">DOMAIN</span>
+                    <a class="chip" th:classappend="${selectedCategory == null} ? 'active'"
+                       th:href="${@fmt.filterUrl(null, selectedLevel)}"
+                       th:attr="hx-get=${@fmt.filterUrl(null, selectedLevel)}"
+                       hx-target="#board" hx-swap="outerHTML" hx-push-url="true">All</a>
+                    <a th:each="c : ${categories}" class="chip"
+                       th:classappend="${c == selectedCategory} ? 'active'"
+                       th:href="${@fmt.filterUrl(c, selectedLevel)}"
+                       th:attr="hx-get=${@fmt.filterUrl(c, selectedLevel)}"
+                       hx-target="#board" hx-swap="outerHTML" hx-push-url="true">
+                        <span class="tag" th:classappend="'cat-' + ${c.name().toLowerCase()}"><span class="dot"></span></span>
+                        <span th:text="${c.label()}">DBMS</span>
+                    </a>
+                </div>
+                <div class="filter-row">
+                    <span class="label">LEVEL</span>
+                    <a class="chip" th:classappend="${selectedLevel == null} ? 'active'"
+                       th:href="${@fmt.filterUrl(selectedCategory, null)}"
+                       th:attr="hx-get=${@fmt.filterUrl(selectedCategory, null)}"
+                       hx-target="#board" hx-swap="outerHTML" hx-push-url="true">All</a>
+                    <a th:each="l : ${levels}" class="chip"
+                       th:classappend="${l == selectedLevel} ? 'active'"
+                       th:href="${@fmt.filterUrl(selectedCategory, l)}"
+                       th:attr="hx-get=${@fmt.filterUrl(selectedCategory, l)}"
+                       hx-target="#board" hx-swap="outerHTML" hx-push-url="true">
+                        <th:block th:replace="~{fragments/layout :: level-tag(${l})}"></th:block>
+                    </a>
+                </div>
+            </div>
+
+            <div class="panel board">
+                <div class="board-head">
+                    <span>#</span><span>Problem</span><span>Domain</span><span>Level</span><span class="right">Best</span>
+                </div>
+                <a th:each="p, stat : ${problems}" class="problem-row"
+                   th:href="@{/problems/{slug}(slug=${p.slug})}">
+                    <span class="idx" th:text="${#numbers.formatInteger(stat.count, 2)}">01</span>
+                    <span class="title"><span th:text="${p.title}">Title</span><span class="arrow">→</span></span>
+                    <span class="cat"><th:block th:replace="~{fragments/layout :: category-tag(${p.category})}"></th:block></span>
+                    <span class="lvl"><th:block th:replace="~{fragments/layout :: level-tag(${p.level})}"></th:block></span>
+                    <span class="right">
+                        <th:block th:if="${bestScores.containsKey(p.id)}"><th:block
+                                th:replace="~{fragments/layout :: score(${bestScores.get(p.id)})}"></th:block></th:block>
+                        <span th:unless="${bestScores.containsKey(p.id)}" class="unattempted">--</span>
+                    </span>
+                </a>
+                <div th:if="${problems.isEmpty()}" class="empty">No problems match these filters.</div>
+            </div>
+        </section>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

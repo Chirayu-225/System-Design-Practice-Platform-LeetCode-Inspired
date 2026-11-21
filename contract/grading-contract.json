@@ -1,0 +1,23 @@
+{
+  "version": 2,
+  "dimensions": [
+    {"key": "requirements", "description": "Clarifies functional and non-functional requirements, scope, and estimates"},
+    {"key": "architecture", "description": "Coherent high-level components, APIs, and data flow"},
+    {"key": "data_model", "description": "Appropriate storage choices, schema, partitioning, and access patterns"},
+    {"key": "scalability", "description": "Identifies bottlenecks and scales them with justified techniques"},
+    {"key": "tradeoffs", "description": "Names alternatives and justifies choices against them"},
+    {"key": "reliability_security", "description": "Failure modes, recovery, consistency under failure, and security"}
+  ],
+  "improvementKinds": ["FULL_REWRITE", "STAFF_ADDITIONS", "NONE"],
+  "errorCodes": {
+    "INVALID_TOKEN":         {"httpStatus": 401, "retryable": false},
+    "CONTRACT_MISMATCH":     {"httpStatus": 400, "retryable": false},
+    "INVALID_REQUEST":       {"httpStatus": 422, "retryable": false},
+    "PROVIDER_CONFIG":       {"httpStatus": 503, "retryable": false},
+    "UPSTREAM_RATE_LIMITED": {"httpStatus": 503, "retryable": true},
+    "UPSTREAM_UNAVAILABLE":  {"httpStatus": 503, "retryable": true},
+    "DEADLINE_EXCEEDED":     {"httpStatus": 504, "retryable": true},
+    "INVALID_MODEL_OUTPUT":  {"httpStatus": 502, "retryable": true},
+    "INTERNAL":              {"httpStatus": 500, "retryable": true}
+  }
+}

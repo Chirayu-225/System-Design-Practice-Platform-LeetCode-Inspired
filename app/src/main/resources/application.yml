@@ -1,0 +1,90 @@
+spring:
+  application:
+    name: scaleit
+  config:
+    # One .env at the project root holds every secret and setting, shared with the Python grader.
+    # Works whether the app is started from app/ (run.cmd) or from the project root.
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:./.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/scaleit}
+    username: ${DB_USER:scaleit}
+    password: ${DB_PASSWORD:scaleit}
+  jpa:
+    # Flyway owns the schema. Hibernate never touches DDL.
+    hibernate:
+      ddl-auto: none
+    # Forces us to fetch what a view needs inside the service/repo layer
+    # instead of lazy-loading from templates.
+    open-in-view: false
+  flyway:
+    enabled: true
+    # Seed SQL contains JSON like $r${"mustHave": ...}; Flyway would read "${" as a placeholder.
+    # We don't use Flyway placeholders, so turn the feature off.
+    placeholder-replacement: false
+  threads:
+    # Java 21: request handling runs on virtual threads, so blocking calls cost almost nothing.
+    virtual:
+      enabled: true
+  thymeleaf:
+    cache: true
+
+server:
+  # Only this machine can reach the app. On shared Wi-Fi, 0.0.0.0 would let anyone submit
+  # answers that spend your API quota. Override with SERVER_ADDRESS only if you mean it.
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: 8080
+  shutdown: graceful
+
+grader:
+  base-url: ${GRADER_URL:http://127.0.0.1:8000}
+  # No default on purpose: the app refuses to start without a strong token (see GraderProperties).
+  token: ${GRADER_TOKEN:}
+  connect-timeout: 3s
+  # Timing invariants, checked at startup: request-timeout + 2s <= read-timeout, read-timeout + 10s <= lease.
+  request-timeout: 90s   # budget Python gets (X-Timeout-Ms)
+  read-timeout: 95s      # how long Spring waits for the response
+  lease: 120s            # how long one worker owns a claimed job
+  # Free tiers allow only a few requests per minute: keep the bulkhead small.
+  max-concurrency: 2
+  max-tries: 5
+  backoff-base: 5s
+  backoff-max: 5m
+  poll-interval: PT1S   # ISO-8601 duration (read by @Scheduled)
+
+scaleit:
+  submissions:
+    per-client: 6       # submissions per window per client
+    window: 1m
+    max-backlog: 20     # refuse new submissions while this many jobs are queued or running
+
+# ---------------------------------------------------------------------------------------------
+# SLOs (service level objectives). What "working" means, as numbers you can check:
+#   Latency:      95% of attempts graded within 60s of submit.
+#                 Check: /actuator/metrics/scaleit.grade.latency (the 60s SLO bucket vs total count)
+#   Availability: 99% of accepted attempts end GRADED, not FAILED.
+#                 Check: scaleit.attempts.failed vs scaleit.grade.latency count
+#   Queue health: scaleit.jobs.dead stays at 0; scaleit.jobs.open drains to 0 when idle.
+# ---------------------------------------------------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    distribution:
+      percentiles-histogram:
+        scaleit.grade.latency: true
+      slo:
+        scaleit.grade.latency: 30s,60s,120s
+
+logging:
+  level:
+    dev.scaleit: INFO
+  pattern:
+    # The correlation id (attempt-<id>-job-<id>-try-<n>) appears in both the Spring and the grader logs.
+    level: "%5p [%X{requestId:-}]"

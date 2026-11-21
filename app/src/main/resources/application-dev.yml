@@ -1,0 +1,8 @@
+# Local development profile (run.cmd starts the app with it).
+spring:
+  thymeleaf:
+    cache: false   # edit templates without restarting
+
+logging:
+  level:
+    dev.scaleit: DEBUG

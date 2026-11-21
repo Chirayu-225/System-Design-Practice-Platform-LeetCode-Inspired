@@ -1,0 +1,139 @@
+package dev.scaleit.web;
+
+import dev.scaleit.domain.Attempt;
+import dev.scaleit.domain.Problem;
+import dev.scaleit.grading.GradingService;
+import dev.scaleit.grading.GradingService.IdempotencyConflictException;
+import dev.scaleit.grading.GradingService.OverloadedException;
+import dev.scaleit.repo.AttemptRepository;
+import dev.scaleit.repo.DimensionScoreRepository;
+import dev.scaleit.repo.ProblemRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.util.UUID;
+
+@Controller
+public class AttemptController {
+
+    static final int MIN_ANSWER_CHARS = 80;
+    static final int MAX_ANSWER_CHARS = 12_000;
+
+    private final ProblemRepository problems;
+    private final AttemptRepository attempts;
+    private final DimensionScoreRepository dimensionScores;
+    private final GradingService gradingService;
+    private final SubmissionRateLimiter rateLimiter;
+
+    public AttemptController(ProblemRepository problems, AttemptRepository attempts,
+                             DimensionScoreRepository dimensionScores, GradingService gradingService,
+                             SubmissionRateLimiter rateLimiter) {
+        this.problems = problems;
+        this.attempts = attempts;
+        this.dimensionScores = dimensionScores;
+        this.gradingService = gradingService;
+        this.rateLimiter = rateLimiter;
+    }
+
+    /**
+     * HTMX form post. Returns the result fragment (which polls itself while PENDING) plus a fresh
+     * idempotency key for the form, swapped in out-of-band. The key is what makes a double click
+     * or a retried POST return the same attempt instead of creating, and paying for, a second one.
+     */
+    @PostMapping("/problems/{slug}/attempts")
+    public String submit(@PathVariable String slug,
+                         @RequestParam(defaultValue = "") String answer,
+                         @RequestParam(required = false) UUID idempotencyKey,
+                         Model model,
+                         HttpServletRequest request,
+                         HttpServletResponse response) {
+        Problem problem = problems.findBySlugAndArchivedAtIsNull(slug)
+                .orElseThrow(() -> new NotFoundException("No problem " + slug));
+
+        String trimmed = answer.strip();
+        if (trimmed.length() < MIN_ANSWER_CHARS || trimmed.length() > MAX_ANSWER_CHARS) {
+            return error(model, "Your answer must be between %d and %d characters (currently %d)."
+                    .formatted(MIN_ANSWER_CHARS, MAX_ANSWER_CHARS, trimmed.length()));
+        }
+
+        Attempt attempt;
+        try {
+            // A replay of an accepted request skips the rate limit: it creates nothing new.
+            attempt = gradingService.findExisting(idempotencyKey, trimmed).orElse(null);
+            if (attempt == null) {
+                if (!rateLimiter.tryAcquire(request.getRemoteAddr())) {
+                    return error(model, "You're submitting faster than the AI free tiers allow. Wait a minute and try again.");
+                }
+                attempt = submitOrReplay(problem, trimmed, idempotencyKey);
+            }
+        } catch (IdempotencyConflictException e) {
+            return error(model, "This form was already submitted with a different answer. Refresh the page to start a new attempt.");
+        } catch (OverloadedException e) {
+            return error(model, "The grading queue is full right now. Please try again in a few minutes.");
+        }
+
+        model.addAttribute("attempt", attempt);
+        model.addAttribute("nextIdempotencyKey", UUID.randomUUID());
+        // Let the browser URL point at the attempt so a refresh doesn't lose it.
+        response.setHeader("HX-Push-Url", "/attempts/" + attempt.getId());
+        return "attempts/fragments :: submitted";
+    }
+
+    /** Two identical requests racing: the loser hits the unique constraint and returns the winner's attempt. */
+    private Attempt submitOrReplay(Problem problem, String answer, UUID key) {
+        try {
+            return gradingService.submit(problem, answer, key);
+        } catch (DataIntegrityViolationException e) {
+            return gradingService.findExisting(key, answer).orElseThrow(() -> e);
+        }
+    }
+
+    private static String error(Model model, String message) {
+        model.addAttribute("error", message);
+        return "attempts/fragments :: validation-error";
+    }
+
+    /** Polled by the PENDING fragment every 2s. */
+    @GetMapping("/attempts/{id}/result")
+    @Transactional(readOnly = true)
+    public String result(@PathVariable Long id, Model model) {
+        model.addAttribute("attempt", load(id));
+        return "attempts/fragments :: result";
+    }
+
+    /** Polled by the improvement section while the IMPROVE job is still running. */
+    @GetMapping("/attempts/{id}/improvement")
+    @Transactional(readOnly = true)
+    public String improvement(@PathVariable Long id, Model model) {
+        model.addAttribute("attempt", load(id));
+        return "attempts/fragments :: improvement";
+    }
+
+    @GetMapping("/attempts/{id}")
+    @Transactional(readOnly = true)
+    public String detail(@PathVariable Long id, Model model) {
+        model.addAttribute("attempt", load(id));
+        return "attempts/detail";
+    }
+
+    @GetMapping("/attempts")
+    @Transactional(readOnly = true)
+    public String history(Model model) {
+        model.addAttribute("attempts", attempts.findTop50ByOrderByCreatedAtDesc());
+        model.addAttribute("dimensionStats", dimensionScores.weakestFirst());
+        return "attempts/history";
+    }
+
+    private Attempt load(Long id) {
+        return attempts.findWithProblemById(id)
+                .orElseThrow(() -> new NotFoundException("No attempt " + id));
+    }
+}

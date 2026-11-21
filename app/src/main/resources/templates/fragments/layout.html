@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · ScaleIT'">ScaleIT</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <!-- Everything is self-hosted under /vendor: no CDN can change (or be hijacked to change) the scripts this page runs. -->
+    <link rel="stylesheet" th:href="@{/vendor/fonts/fonts.css}">
+    <link rel="stylesheet" th:href="@{/vendor/font-awesome/css/font-awesome.min.css}">
+    <link rel="stylesheet" th:href="@{/vendor/easymde.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script th:src="@{/vendor/htmx.min.js}" defer></script>
+    <script th:src="@{/vendor/easymde.min.js}" defer></script>
+    <script th:src="@{/vendor/mermaid.min.js}" defer></script>
+    <script th:src="@{/js/app.js}" defer></script>
+</head>
+<body>
+
+<!-- active: 'problems' | 'history' | '' -->
+<header th:fragment="nav(active)" class="nav">
+    <div class="container wide nav-inner">
+        <a class="brand" th:href="@{/problems}" aria-label="ScaleIT home">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <rect x="1.5" y="1.5" width="7" height="7" rx="1.5"/>
+                <rect x="15.5" y="1.5" width="7" height="7" rx="1.5"/>
+                <rect x="8.5" y="15.5" width="7" height="7" rx="1.5"/>
+                <path d="M5 8.5v3.5h14V8.5M12 12v3.5"/>
+            </svg>
+            <span>Scale<span class="it">IT</span></span>
+            <span class="ver">v0.1</span>
+        </a>
+        <nav class="nav-links">
+            <a th:href="@{/problems}" th:classappend="${active == 'problems'} ? 'active'">Problems</a>
+            <a th:href="@{/attempts}" th:classappend="${active == 'history'} ? 'active'">History</a>
+        </nav>
+    </div>
+</header>
+
+<footer th:fragment="footer" class="footer">
+    <div class="footer-inner container wide">
+        <span>ScaleIT · system design practice</span>
+        <span>Graded against rubrics · 6 dimensions · 3 levels</span>
+    </div>
+</footer>
+
+<th:block th:fragment="category-tag(category)">
+    <span class="tag" th:classappend="'cat-' + ${category.name().toLowerCase()}">
+        <span class="dot"></span><span th:text="${category.label()}">DBMS</span>
+    </span>
+</th:block>
+
+<th:block th:fragment="level-tag(level)">
+    <span class="level" th:classappend="'lvl-' + ${level.name().toLowerCase()}">
+        <span class="bars" aria-hidden="true">
+            <i class="on"></i>
+            <i th:classappend="${level.ordinal() >= 1} ? 'on'"></i>
+            <i th:classappend="${level.ordinal() >= 2} ? 'on'"></i>
+        </span>
+        <span th:text="${level.label()}">Learner</span>
+    </span>
+</th:block>
+
+<th:block th:fragment="score(value)">
+    <span class="score"
+          th:classappend="${value >= 8} ? 'good' : (${value >= 5} ? 'mid' : 'low')"
+          th:text="${#numbers.formatDecimal(value, 1, 1)}">7.5</span>
+</th:block>
+
+<th:block th:fragment="status(attempt)">
+    <th:block th:if="${attempt.graded}"><th:block
+            th:replace="~{fragments/layout :: score(${attempt.overallScore})}"></th:block></th:block>
+    <span th:if="${attempt.pending}" class="pill pending">grading</span>
+    <span th:if="${attempt.failed}" class="pill failed">failed</span>
+</th:block>
+</body>
+</html>

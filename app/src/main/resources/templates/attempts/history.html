@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('History')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('history')}"></header>
+
+<main class="page">
+    <div class="container">
+        <div class="section-head">
+            <div>
+                <div class="eyebrow">Review log</div>
+                <h1>Your history</h1>
+                <p class="muted">Your 50 most recent submissions, newest first.</p>
+            </div>
+            <a class="btn btn-ghost" th:href="@{/problems}">Browse problems <span aria-hidden="true">→</span></a>
+        </div>
+
+        <!-- From attempt_dimension_score: average per dimension across all graded attempts, weakest first -->
+        <div class="panel ticks report" th:unless="${dimensionStats.isEmpty()}" style="margin-bottom:1.4rem">
+            <div class="panel-head">
+                <span class="eyebrow">Where to focus</span>
+                <span class="hint">average across all graded attempts · weakest first</span>
+            </div>
+            <div class="metrics">
+                <div class="metric" th:each="d, st : ${dimensionStats}"
+                     th:classappend="${d.average() >= 8} ? 'good' : (${d.average() >= 5} ? 'mid' : 'low')">
+                    <div class="metric-head">
+                        <span><span class="k" th:text="'#' + ${st.count}">#1</span><span class="name" th:text="${d.label()}">Dimension</span></span>
+                        <span class="val" th:text="${d.average()} + '/10'">6.2/10</span>
+                    </div>
+                    <div class="segments" aria-hidden="true">
+                        <i th:each="i : ${#numbers.sequence(1, 10)}" th:classappend="${i <= d.average().doubleValue()} ? 'on'"></i>
+                    </div>
+                    <p class="small muted" th:text="'from ' + ${d.attempts()} + ' graded attempt' + (${d.attempts()} == 1 ? '' : 's')">from 3 graded attempts</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel board">
+            <div class="board-head history-head">
+                <span>Submitted</span><span>Problem</span><span>Domain</span><span>Level</span><span class="right">Score</span>
+            </div>
+            <a th:each="a : ${attempts}" class="problem-row history-row" th:href="@{/attempts/{id}(id=${a.id})}">
+                <span class="when" th:text="${@fmt.dateTime(a.createdAt)}">date</span>
+                <span class="title"><span th:text="${a.problem.title}">title</span><span class="arrow">→</span></span>
+                <span class="cat"><th:block th:replace="~{fragments/layout :: category-tag(${a.problem.category})}"></th:block></span>
+                <span class="lvl"><th:block th:replace="~{fragments/layout :: level-tag(${a.problem.level})}"></th:block></span>
+                <span class="right"><th:block th:replace="~{fragments/layout :: status(${a})}"></th:block></span>
+            </a>
+            <div th:if="${attempts.isEmpty()}" class="empty">
+                <p>No reviews yet.</p>
+                <a class="btn btn-primary" th:href="@{/problems}">Pick your first problem →</a>
+            </div>
+        </div>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

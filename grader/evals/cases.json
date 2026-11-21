@@ -1,0 +1,113 @@
+{
+ "_comment": "Golden answers of known quality. 'band' is the overall score range a correct grader should give. Add cases when you add problems; never tune a case to make a prompt pass.",
+ "cases": [
+  {
+   "id": "library-weak",
+   "problem": "library-management-db",
+   "band": [
+    0,
+    4.5
+   ],
+   "answer": "I would make one table called library with columns book_name, author, member_name, borrow_date. Every time someone borrows a book we add a row. To find overdue books we look at the borrow_date and check if it is old."
+  },
+  {
+   "id": "library-medium",
+   "problem": "library-management-db",
+   "band": [
+    4,
+    7.5
+   ],
+   "answer": "## Tables\n- book(id PK, title, author, isbn)\n- member(id PK, name, email)\n- loan(id PK, book_id FK, member_id FK, issue_date, due_date, return_date NULL)\n\nOverdue loans: SELECT * FROM loan WHERE return_date IS NULL AND due_date < CURRENT_DATE.\n\nThe 3-loan limit is checked in the application before inserting a loan. I would add an index on due_date."
+  },
+  {
+   "id": "library-strong",
+   "problem": "library-management-db",
+   "band": [
+    7,
+    10
+   ],
+   "answer": "## Entities (3NF)\n- author(id PK, name); book(id PK, title, isbn UNIQUE, published_year); book_author(book_id FK, author_id FK, PK(book_id, author_id))\n- category(id PK, name UNIQUE) with book_category junction\n- book_copy(id PK, book_id FK, barcode UNIQUE, status CHECK IN ('AVAILABLE','ON_LOAN','LOST'))\n- member(id PK, name, email UNIQUE, joined_at)\n- loan(id PK, copy_id FK -> book_copy, member_id FK, issued_at, due_at, returned_at NULL)\n\nSeparating book (the title) from book_copy (the physical item) is what lets the library hold several copies of one title.\n\n## Rules\n- due_at stored at issue time (issued_at + 14 days) so a policy change doesn't rewrite history.\n- One active loan per copy: partial unique index ON loan(copy_id) WHERE returned_at IS NULL.\n- 3-loan limit: checked in a transaction that locks the member row (SELECT ... FOR UPDATE) then counts active loans; a trigger is the alternative if several apps write to the DB.\n\n## Queries\n- Overdue: SELECT ... FROM loan WHERE returned_at IS NULL AND due_at < now(); served by a partial index ON loan(due_at) WHERE returned_at IS NULL, which stays small because most loans are returned.\n- History: index ON loan(member_id, issued_at DESC).\n\nTrade-off: storing due_at duplicates a derivable value but makes the overdue query index-friendly."
+  },
+  {
+   "id": "url-weak",
+   "problem": "url-shortener",
+   "band": [
+    0,
+    4.5
+   ],
+   "answer": "Use a database and a web server. When the user gives a long URL we make a random short string and store it. When someone opens the short link we look it up and redirect. It should be fast."
+  },
+  {
+   "id": "url-medium",
+   "problem": "url-shortener",
+   "band": [
+    4,
+    7.5
+   ],
+   "answer": "## API\n- POST /links {url} -> {code}\n- GET /{code} -> 302 redirect\n\n## Codes\nGenerate a random 7-character base62 string.\n\n## Storage\nTable links(code PK, long_url, created_at) in Postgres.\n\n## Speed\nPut Redis in front of the database to cache popular codes."
+  },
+  {
+   "id": "url-strong",
+   "problem": "url-shortener",
+   "band": [
+    7,
+    10
+   ],
+   "answer": "## Requirements & estimates\n1M new links/month \u2248 0.4 writes/s; reads 100x \u2248 40/s average, plan for 10x peaks (~400/s). 5 years \u2248 60M links \u00d7 ~500 B \u2248 30 GB: one Postgres instance is plenty.\n\n## API\n- POST /api/links {url, customAlias?} -> 201 {code, shortUrl}; validate scheme, reject internal hosts\n- GET /{code} -> 302 (not 301, so browsers don't cache it forever and we keep click analytics and the ability to disable a link)\n\n## Code generation\nbase62 of a sequence ID gives 7 chars for 3.5 trillion IDs with no collisions. Sequential codes are guessable, so I'd encode id XOR a secret or shuffle with a bijective permutation. Random codes are the alternative but need a uniqueness check and retry on collision (INSERT ... ON CONFLICT).\n\n## Storage\nlinks(id BIGINT PK, code VARCHAR(10) UNIQUE, long_url TEXT, created_at, expires_at NULL, disabled BOOL).\n\n## Fast redirects\nRead-through Redis cache code -> url with a TTL; ~20% of links get most traffic so a small cache has a high hit rate. Cache misses for unknown codes are cached briefly too (negative caching) to stop a scan from hammering the DB. A CDN can cache 302s for a few seconds for viral links.\n\n## Failure modes\nIf Redis is down, fall back to the DB (it can handle 400/s). Rate-limit creates per IP to stop spam."
+  },
+  {
+   "id": "rag-weak",
+   "problem": "college-faq-rag-bot",
+   "band": [
+    0,
+    4.5
+   ],
+   "answer": "I would fine-tune GPT on all the college documents so it learns the answers. Then the chatbot can answer any student question. We can retrain it every semester when documents change."
+  },
+  {
+   "id": "rag-medium",
+   "problem": "college-faq-rag-bot",
+   "band": [
+    4,
+    7.5
+   ],
+   "answer": "## Pipeline\n1. Load the web pages and PDFs, split them into chunks of ~500 tokens.\n2. Embed the chunks and store them in a vector database.\n3. For a question, embed it, fetch the top 5 chunks, and give them to the LLM with the question.\n4. Show the link of the document each chunk came from.\n\nTo reduce hallucinations, tell the model to answer only from the given context."
+  },
+  {
+   "id": "rag-strong",
+   "problem": "college-faq-rag-bot",
+   "band": [
+    7,
+    10
+   ],
+   "answer": "## Ingestion\nCrawl the official site and PDF folder on a schedule; parse PDFs with layout-aware extraction (tables of fees matter). Chunk by headings, ~300-500 tokens with small overlap, and keep metadata: source URL, page, section title, last-modified date. Embed with an open-source model and store in a vector DB (pgvector is enough at this size).\n\n## Refresh\nStore a content hash per document; nightly job re-embeds only changed documents and deletes chunks of removed ones, so stale fee or exam dates disappear.\n\n## Retrieval\nHybrid search (BM25 + vectors) because questions contain exact terms like course codes; take top-k\u22485, optionally rerank.\n\n## Grounded generation\nPrompt: answer only from the provided context, cite the source for each claim as [n], and if the context doesn't contain the answer say 'I don't know' and link the relevant office page. Return the citations as clickable source links.\n\n## Trade-offs\nSmaller chunks improve precision but lose context; hosted models are better but send student questions to a third party, an open-source model keeps data in-house at some quality cost. Fine-tuning is the wrong tool here because facts change every semester.\n\n## Checks\nA small test set of real questions with expected answers, run after each re-index."
+  },
+  {
+   "id": "flash-weak",
+   "problem": "order-inventory-consistency",
+   "band": [
+    0,
+    4.5
+   ],
+   "answer": "When a user buys, read the stock from the database. If stock > 0, subtract 1 and save the order. Use a cache like Redis so it's fast. If payment fails, the user can try again."
+  },
+  {
+   "id": "flash-medium",
+   "problem": "order-inventory-consistency",
+   "band": [
+    3.5,
+    7
+   ],
+   "answer": "## Inventory\nUse SELECT stock FROM inventory WHERE product_id = ? FOR UPDATE inside a transaction, then decrement if stock > 0. This prevents overselling.\n\n## Orders\norders(id, user_id, product_id, status, created_at), payments(id, order_id, status).\n\n## Payment failure\nIf payment fails, add the stock back.\n\n## Reads\nUse a read replica for order history."
+  },
+  {
+   "id": "flash-strong",
+   "problem": "order-inventory-consistency",
+   "band": [
+    6.5,
+    10
+   ],
+   "answer": "## Decrement that cannot oversell\nUPDATE inventory SET available = available - 1 WHERE product_id = $1 AND available > 0 RETURNING available. One statement, no read-then-write gap, safe under READ COMMITTED; 0 rows means sold out. FOR UPDATE would also work but serialises 50k users on one row lock.\n\n## Hot row\n500 units, 50k buyers in a minute: the row is the bottleneck. Options: admit buyers through a queue (only the first ~500-1000 get a reservation attempt), or pre-split stock into N bucket rows and decrement a random bucket, or keep a Redis counter (DECR) as an admission gate with Postgres still the source of truth.\n\n## Reservations\nreservation(id, order_id, product_id, qty, expires_at, status). Checkout creates a reservation (decrement) with a 10-minute expiry; a sweeper returns expired, unpaid reservations to stock in the same transaction that marks them EXPIRED.\n\n## Payment\nIdempotency key per checkout so a retried request doesn't create a second order or charge. Payment provider webhook confirms; on failure or timeout, release the reservation (compensation). Order states: PENDING_PAYMENT -> PAID | CANCELLED.\n\n## Isolation\nREAD COMMITTED plus conditional updates avoids lost updates; SERIALIZABLE would also prevent anomalies but causes many retries under this contention.\n\n## Reads\nOrder history from a read replica (accepting a little lag) so it never competes with checkout writes."
+  }
+ ]
+}

@@ -1,0 +1,40 @@
+package dev.scaleit.config;
+
+import dev.scaleit.grading.GraderProperties;
+import org.springframework.boot.actuate.health.Health;
+import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.Map;
+
+/**
+ * Shows up in /actuator/health as "grader". Uses its own short timeouts: a health check must
+ * answer fast, even (especially) when the thing it checks is hanging.
+ */
+@Component("grader")
+public class GraderHealthIndicator implements HealthIndicator {
+
+    private final RestClient client;
+
+    public GraderHealthIndicator(RestClient.Builder builder, GraderProperties props) {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build());
+        factory.setReadTimeout(Duration.ofSeconds(2));
+        this.client = builder.baseUrl(props.baseUrl()).requestFactory(factory).build();
+    }
+
+    @Override
+    public Health health() {
+        try {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> body = client.get().uri("/health").retrieve().body(Map.class);
+            return Health.up().withDetails(body == null ? Map.of() : body).build();
+        } catch (Exception e) {
+            return Health.down().withDetail("error", e.getClass().getSimpleName()).build();
+        }
+    }
+}

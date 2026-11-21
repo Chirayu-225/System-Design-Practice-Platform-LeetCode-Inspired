@@ -1,0 +1,117 @@
+"""Wire contract with the Spring app. Mirrors GradeRequest.java / GradeResult.java / ImproveRequest.java."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+from .contract import DIMENSION_DESCRIPTIONS, DimensionKey
+
+__all__ = ["DIMENSION_DESCRIPTIONS", "DimensionKey"]
+
+Category = Literal["DBMS", "SDE", "AI_ENGINEERING", "AI_SECURITY"]
+LevelName = Literal["LEARNER", "EXPERIENCED", "SENIOR"]
+ImprovementKind = Literal["FULL_REWRITE", "STAFF_ADDITIONS", "NONE"]
+
+
+# ---------- requests ----------
+
+class Rubric(BaseModel):
+    must_have: list[str]
+    tradeoffs: list[str]
+    red_flags: list[str]
+    expectations: str
+
+
+class GradeRequest(BaseModel):
+    problem_title: str
+    problem_prompt: str
+    category: Category
+    level: LevelName
+    rubric: Rubric
+    answer: str = Field(min_length=1, max_length=12_000)
+
+
+class ImproveRequest(BaseModel):
+    problem_title: str
+    problem_prompt: str
+    level: LevelName
+    answer: str = Field(min_length=1, max_length=12_000)
+    gaps: list[str]
+    overall: float = Field(ge=0, le=10)  # Spring's authoritative score decides the improvement kind
+
+
+# ---------- LLM output (validated before we trust it) ----------
+
+def _clip(items: list[str], n: int, width: int = 400) -> list[str]:
+    return [str(i)[:width] for i in items][:n]
+
+
+class DimensionScore(BaseModel):
+    key: DimensionKey
+    score: int = Field(ge=0, le=10)
+    comment: str = Field(min_length=1)
+
+    @field_validator("comment")
+    @classmethod
+    def clip_comment(cls, v: str) -> str:
+        return v[:600]
+
+
+class LLMGrade(BaseModel):
+    dimensions: list[DimensionScore]
+    strengths: list[str]
+    gaps: list[str]
+
+    @field_validator("dimensions")
+    @classmethod
+    def exactly_one_per_dimension(cls, v: list[DimensionScore]) -> list[DimensionScore]:
+        keys = sorted(d.key.value for d in v)
+        if keys != sorted(k.value for k in DimensionKey):
+            raise ValueError(f"expected each dimension exactly once, got {keys}")
+        return v
+
+    # Over-long lists are trimmed rather than rejected: a retry costs quota for no gain in correctness.
+    @field_validator("strengths")
+    @classmethod
+    def clip_strengths(cls, v: list[str]) -> list[str]:
+        return _clip(v, 8)
+
+    @field_validator("gaps")
+    @classmethod
+    def clip_gaps(cls, v: list[str]) -> list[str]:
+        return _clip(v, 10)
+
+    def overall(self) -> float:
+        return round(sum(d.score for d in self.dimensions) / len(self.dimensions), 1)
+
+
+# ---------- responses ----------
+
+class Usage(BaseModel):
+    input_tokens: int = 0
+    output_tokens: int = 0
+    calls: int = 0
+
+    def add(self, input_tokens: int, output_tokens: int) -> None:
+        self.input_tokens += input_tokens
+        self.output_tokens += output_tokens
+        self.calls += 1
+
+
+class GradeResponse(BaseModel):
+    dimensions: list[DimensionScore]
+    strengths: list[str]
+    gaps: list[str]
+    model: str
+    prompt_version: str
+    usage: Usage
+    # Informational only; Spring recomputes the authoritative overall score.
+    overall: float
+
+
+class ImproveResponse(BaseModel):
+    kind: ImprovementKind
+    content: str | None = None
+    model: str
+    prompt_version: str
+    usage: Usage
