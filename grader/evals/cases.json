@@ -1,5 +1,5 @@
 {
- "_comment": "Golden answers of known quality. 'band' is the overall score range a correct grader should give. Add cases when you add problems; never tune a case to make a prompt pass.",
+ "_comment": "Golden answers of known quality. 'band' is the overall score range a correct grader should give. Add cases when you add problems; never tune a case to make a prompt pass. A band is changed only with a written band_reason that cites the rubric (must-haves missed, red flags hit), never because a prompt scored outside it; the old band is kept in previous_band.",
  "cases": [
   {
    "id": "library-weak",
@@ -14,10 +14,15 @@
    "id": "library-medium",
    "problem": "library-management-db",
    "band": [
+    2,
+    5
+   ],
+   "answer": "## Tables\n- book(id PK, title, author, isbn)\n- member(id PK, name, email)\n- loan(id PK, book_id FK, member_id FK, issue_date, due_date, return_date NULL)\n\nOverdue loans: SELECT * FROM loan WHERE return_date IS NULL AND due_date < CURRENT_DATE.\n\nThe 3-loan limit is checked in the application before inserting a loan. I would add an index on due_date.",
+   "previous_band": [
     4,
     7.5
    ],
-   "answer": "## Tables\n- book(id PK, title, author, isbn)\n- member(id PK, name, email)\n- loan(id PK, book_id FK, member_id FK, issue_date, due_date, return_date NULL)\n\nOverdue loans: SELECT * FROM loan WHERE return_date IS NULL AND due_date < CURRENT_DATE.\n\nThe 3-loan limit is checked in the application before inserting a loan. I would add an index on due_date."
+   "band_reason": "Skips the Book vs BookCopy split: must-have #1 missed, and 'no distinction between a title and a physical copy' is a listed red flag. Also no authors/categories normalization (3NF) and no foreign key constraints stated. It does have PKs, a nullable return_date, a correct overdue query and an index, so it is better than a flat table but not a mid-range answer."
   },
   {
    "id": "library-strong",
@@ -53,7 +58,7 @@
     7,
     10
    ],
-   "answer": "## Requirements & estimates\n1M new links/month \u2248 0.4 writes/s; reads 100x \u2248 40/s average, plan for 10x peaks (~400/s). 5 years \u2248 60M links \u00d7 ~500 B \u2248 30 GB: one Postgres instance is plenty.\n\n## API\n- POST /api/links {url, customAlias?} -> 201 {code, shortUrl}; validate scheme, reject internal hosts\n- GET /{code} -> 302 (not 301, so browsers don't cache it forever and we keep click analytics and the ability to disable a link)\n\n## Code generation\nbase62 of a sequence ID gives 7 chars for 3.5 trillion IDs with no collisions. Sequential codes are guessable, so I'd encode id XOR a secret or shuffle with a bijective permutation. Random codes are the alternative but need a uniqueness check and retry on collision (INSERT ... ON CONFLICT).\n\n## Storage\nlinks(id BIGINT PK, code VARCHAR(10) UNIQUE, long_url TEXT, created_at, expires_at NULL, disabled BOOL).\n\n## Fast redirects\nRead-through Redis cache code -> url with a TTL; ~20% of links get most traffic so a small cache has a high hit rate. Cache misses for unknown codes are cached briefly too (negative caching) to stop a scan from hammering the DB. A CDN can cache 302s for a few seconds for viral links.\n\n## Failure modes\nIf Redis is down, fall back to the DB (it can handle 400/s). Rate-limit creates per IP to stop spam."
+   "answer": "## Requirements & estimates\n1M new links/month ≈ 0.4 writes/s; reads 100x ≈ 40/s average, plan for 10x peaks (~400/s). 5 years ≈ 60M links × ~500 B ≈ 30 GB: one Postgres instance is plenty.\n\n## API\n- POST /api/links {url, customAlias?} -> 201 {code, shortUrl}; validate scheme, reject internal hosts\n- GET /{code} -> 302 (not 301, so browsers don't cache it forever and we keep click analytics and the ability to disable a link)\n\n## Code generation\nbase62 of a sequence ID gives 7 chars for 3.5 trillion IDs with no collisions. Sequential codes are guessable, so I'd encode id XOR a secret or shuffle with a bijective permutation. Random codes are the alternative but need a uniqueness check and retry on collision (INSERT ... ON CONFLICT).\n\n## Storage\nlinks(id BIGINT PK, code VARCHAR(10) UNIQUE, long_url TEXT, created_at, expires_at NULL, disabled BOOL).\n\n## Fast redirects\nRead-through Redis cache code -> url with a TTL; ~20% of links get most traffic so a small cache has a high hit rate. Cache misses for unknown codes are cached briefly too (negative caching) to stop a scan from hammering the DB. A CDN can cache 302s for a few seconds for viral links.\n\n## Failure modes\nIf Redis is down, fall back to the DB (it can handle 400/s). Rate-limit creates per IP to stop spam."
   },
   {
    "id": "rag-weak",
@@ -68,10 +73,15 @@
    "id": "rag-medium",
    "problem": "college-faq-rag-bot",
    "band": [
+    3,
+    6
+   ],
+   "answer": "## Pipeline\n1. Load the web pages and PDFs, split them into chunks of ~500 tokens.\n2. Embed the chunks and store them in a vector database.\n3. For a question, embed it, fetch the top 5 chunks, and give them to the LLM with the question.\n4. Show the link of the document each chunk came from.\n\nTo reduce hallucinations, tell the model to answer only from the given context.",
+   "previous_band": [
     4,
     7.5
    ],
-   "answer": "## Pipeline\n1. Load the web pages and PDFs, split them into chunks of ~500 tokens.\n2. Embed the chunks and store them in a vector database.\n3. For a question, embed it, fetch the top 5 chunks, and give them to the LLM with the question.\n4. Show the link of the document each chunk came from.\n\nTo reduce hallucinations, tell the model to answer only from the given context."
+   "band_reason": "Has ingestion, chunking, embedding, top-k retrieval and source links (3 of 5 must-haves) but no fallback when the answer is not in the documents (a listed red flag: 'no I don't know path'), no re-indexing plan for changing documents, no explicit citation-grounded prompt and no trade-offs discussed."
   },
   {
    "id": "rag-strong",
@@ -80,7 +90,7 @@
     7,
     10
    ],
-   "answer": "## Ingestion\nCrawl the official site and PDF folder on a schedule; parse PDFs with layout-aware extraction (tables of fees matter). Chunk by headings, ~300-500 tokens with small overlap, and keep metadata: source URL, page, section title, last-modified date. Embed with an open-source model and store in a vector DB (pgvector is enough at this size).\n\n## Refresh\nStore a content hash per document; nightly job re-embeds only changed documents and deletes chunks of removed ones, so stale fee or exam dates disappear.\n\n## Retrieval\nHybrid search (BM25 + vectors) because questions contain exact terms like course codes; take top-k\u22485, optionally rerank.\n\n## Grounded generation\nPrompt: answer only from the provided context, cite the source for each claim as [n], and if the context doesn't contain the answer say 'I don't know' and link the relevant office page. Return the citations as clickable source links.\n\n## Trade-offs\nSmaller chunks improve precision but lose context; hosted models are better but send student questions to a third party, an open-source model keeps data in-house at some quality cost. Fine-tuning is the wrong tool here because facts change every semester.\n\n## Checks\nA small test set of real questions with expected answers, run after each re-index."
+   "answer": "## Ingestion\nCrawl the official site and PDF folder on a schedule; parse PDFs with layout-aware extraction (tables of fees matter). Chunk by headings, ~300-500 tokens with small overlap, and keep metadata: source URL, page, section title, last-modified date. Embed with an open-source model and store in a vector DB (pgvector is enough at this size).\n\n## Refresh\nStore a content hash per document; nightly job re-embeds only changed documents and deletes chunks of removed ones, so stale fee or exam dates disappear.\n\n## Retrieval\nHybrid search (BM25 + vectors) because questions contain exact terms like course codes; take top-k≈5, optionally rerank.\n\n## Grounded generation\nPrompt: answer only from the provided context, cite the source for each claim as [n], and if the context doesn't contain the answer say 'I don't know' and link the relevant office page. Return the citations as clickable source links.\n\n## Trade-offs\nSmaller chunks improve precision but lose context; hosted models are better but send student questions to a third party, an open-source model keeps data in-house at some quality cost. Fine-tuning is the wrong tool here because facts change every semester.\n\n## Checks\nA small test set of real questions with expected answers, run after each re-index."
   },
   {
    "id": "flash-weak",
@@ -98,7 +108,8 @@
     3.5,
     7
    ],
-   "answer": "## Inventory\nUse SELECT stock FROM inventory WHERE product_id = ? FOR UPDATE inside a transaction, then decrement if stock > 0. This prevents overselling.\n\n## Orders\norders(id, user_id, product_id, status, created_at), payments(id, order_id, status).\n\n## Payment failure\nIf payment fails, add the stock back.\n\n## Reads\nUse a read replica for order history."
+   "answer": "## Inventory\nUse SELECT stock FROM inventory WHERE product_id = ? FOR UPDATE inside a transaction, then decrement if stock > 0. This prevents overselling.\n\n## Orders\norders(id, user_id, product_id, status, created_at), payments(id, order_id, status).\n\n## Payment failure\nIf payment fails, add the stock back.\n\n## Reads\nUse a read replica for order history.",
+   "band_reason": "Reviewed, band unchanged: correct non-overselling decrement (must-have #1) and a read replica, no red flag hit, but misses reservation expiry, isolation analysis, idempotency and hot-row mitigation (about 1.5 of 5 must-haves). Band kept until a real run shows a score; changing it first would be tuning to the grader."
   },
   {
    "id": "flash-strong",

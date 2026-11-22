@@ -281,3 +281,45 @@ def test_eval_summary_flags_bias_and_bad_ordering():
     assert s["tier_bias"]["medium"] == -3.75  # 2.0 vs a band centred on 5.75
     assert s["ordering"] == "0/1" and s["order_failures"]
     assert s["band_accuracy"] == 0.67
+
+
+# --- provider error detail: the real reason must survive into the error message and the log ---
+
+def _resp(status, text, headers=None):
+    return httpx.Response(status, text=text, headers=headers or {})
+
+
+def test_unmapped_status_keeps_status_and_body_snippet():
+    from app.providers import _raise_for_status
+    with pytest.raises(GradingError) as e:
+        _raise_for_status(_resp(413, '{"error": {"message": "Request too large for model, limit 8000 TPM"}}'), "groq")
+    assert e.value.code == "UPSTREAM_UNAVAILABLE"
+    assert "413" in e.value.message and "too large" in e.value.message
+
+
+def test_rate_limit_message_includes_body_and_retry_after():
+    from app.providers import _raise_for_status
+    with pytest.raises(GradingError) as e:
+        _raise_for_status(_resp(429, "tokens per day exceeded", {"retry-after": "42"}), "groq")
+    assert e.value.code == "UPSTREAM_RATE_LIMITED" and e.value.retry_after_s == 42.0
+    assert "tokens per day" in e.value.message
+
+
+def test_error_body_snippet_is_bounded():
+    from app.providers import _raise_for_status
+    with pytest.raises(GradingError) as e:
+        _raise_for_status(_resp(500, "x" * 5000), "groq")
+    assert len(e.value.message) < 300
+
+
+@pytest.mark.anyio
+async def test_router_log_shows_message_and_last_provider_says_no_more(caplog):
+    import logging
+    gemini = FakeProvider("gemini", [GradingError("UPSTREAM_UNAVAILABLE", "gemini returned 503. overloaded")])
+    groq = FakeProvider("groq", [GradingError("UPSTREAM_UNAVAILABLE", "groq returned 413. too large")])
+    with caplog.at_level(logging.WARNING, logger="grader.providers"):
+        with pytest.raises(GradingError):
+            await _grader(gemini, groq).grade(GradeRequest.model_validate(REQUEST), Deadline(30))
+    text = caplog.text
+    assert "gemini returned 503. overloaded; trying next provider" in text
+    assert "groq returned 413. too large; no more providers" in text

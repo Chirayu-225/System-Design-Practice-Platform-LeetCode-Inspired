@@ -16,6 +16,11 @@ Usage (from the grader folder, with real keys in .env):
     .venv\\Scripts\\python -m evals.run --providers groq --repeats 2
     .venv\\Scripts\\python -m evals.run --case flash-medium --repeats 5
     .venv\\Scripts\\python -m evals.run --failover               # the normal gemini->groq router, as in production
+    .venv\\Scripts\\python -m evals.run --providers groq --tier medium --repeats 1   # cheapest useful re-check
+
+Quota protection: a provider's suite stops after 3 consecutive provider errors (--max-consecutive-errors), and a
+rate limit that names a Retry-After is waited out (up to --max-wait seconds) instead of being called again.
+Errors are saved with the provider's real message, so a failed run still tells you why.
 
 Each case costs one LLM call per repeat per provider (two if the JSON needs repair). The full suite at
 3 repeats with 2 providers is about 72 calls, so on free tiers use --case or --providers while iterating.
@@ -90,6 +95,8 @@ def summarize(label: str, rows: list[dict]) -> dict:
         "order_failures": order_failures,
         "tier_bias": bias,
         "errors": sum(len(r["errors"]) for r in rows),
+        "stopped_early": any(r.get("suite_stopped_early") for r in rows),
+        "error_samples": [e["message"] for r in rows for e in r["errors"]][:3],
     }
 
 
@@ -107,7 +114,11 @@ def explain_miss(row: dict) -> None:
         print(f"        gap: {gap[:150]}")
 
 
-async def run_suite(label: str, settings, cases: list[dict], problems: dict, repeats: int, sleep_s: float) -> list[dict]:
+PROVIDER_ERRORS = {"UPSTREAM_RATE_LIMITED", "UPSTREAM_UNAVAILABLE", "PROVIDER_CONFIG"}
+
+
+async def run_suite(label: str, settings, cases: list[dict], problems: dict, repeats: int, sleep_s: float,
+                    max_consecutive_errors: int = 3, max_wait_s: float = 90.0) -> list[dict]:
     import httpx
 
     from app.errors import Deadline, GradingError
@@ -117,12 +128,18 @@ async def run_suite(label: str, settings, cases: list[dict], problems: dict, rep
 
     print(f"\n=== {label}: {len(cases)} cases x {repeats} repeats")
     rows = []
+    consecutive = 0
+    tripped = False
     async with httpx.AsyncClient() as client:
         grader = LLMGrader(settings, build_router(settings, client))
         for case in cases:
+            if tripped:
+                break
             req = GradeRequest.model_validate({**problems[case["problem"]], "answer": case["answer"]})
             runs, errors = [], []
             for _ in range(repeats):
+                if tripped:
+                    break
                 try:
                     result = await grader.grade(req, Deadline(90))
                     runs.append({
@@ -135,7 +152,20 @@ async def run_suite(label: str, settings, cases: list[dict], problems: dict, rep
                         "tokens": [result.usage.input_tokens, result.usage.output_tokens],
                     })
                 except GradingError as e:
-                    errors.append(e.code)
+                    consecutive += 1
+                    errors.append({"code": e.code, "message": e.message, "retry_after_s": e.retry_after_s})
+                    print(f"      {label} error {consecutive}/{max_consecutive_errors}: {e.code}: {e.message[:200]}")
+                    if e.code in PROVIDER_ERRORS and consecutive >= max_consecutive_errors:
+                        tripped = True
+                        print(f"      CIRCUIT OPEN for {label}: {consecutive} provider errors in a row; "
+                              f"stopping this suite so we don't burn more quota.")
+                        break
+                    if e.code == "UPSTREAM_RATE_LIMITED" and e.retry_after_s:
+                        wait = min(e.retry_after_s, max_wait_s)
+                        print(f"      waiting {wait:.0f}s (Retry-After {e.retry_after_s:.0f}s)")
+                        time.sleep(wait)
+                else:
+                    consecutive = 0
                 time.sleep(sleep_s)
 
             scores = [r["overall"] for r in runs]
@@ -151,9 +181,15 @@ async def run_suite(label: str, settings, cases: list[dict], problems: dict, rep
             rows.append(row)
             mark = "PASS" if row["in_band"] else ("ERR " if mean is None else "MISS")
             print(f"{mark}  {case['id']:<16} band {lo:>4}-{hi:<4} mean {row['mean']!s:>5}  "
-                  f"stdev {row['stdev']:<4} scores {scores} {('errors ' + str(errors)) if errors else ''}")
+                  f"stdev {row['stdev']:<4} scores {scores} {('errors ' + str([x['code'] for x in errors])) if errors else ''}")
             if mark == "MISS":
                 explain_miss(row)
+    if tripped:
+        done = {r["id"] for r in rows}
+        skipped = [c["id"] for c in cases if c["id"] not in done]
+        print(f"      not run (circuit open): {skipped}")
+        for r in rows:
+            r["suite_stopped_early"] = True
     return rows
 
 
@@ -164,9 +200,13 @@ async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repeats", type=int, default=3, help="runs per case; 3+ is needed to measure consistency")
     ap.add_argument("--case", help="run only this case id")
+    ap.add_argument("--tier", choices=TIERS, help="run only weak, medium or strong answers")
+    ap.add_argument("--max-consecutive-errors", type=int, default=3,
+                    help="stop a provider's suite after this many provider errors in a row")
+    ap.add_argument("--max-wait", type=float, default=90.0, help="longest Retry-After (seconds) to wait out")
     ap.add_argument("--providers", help="comma-separated, each run separately (default: every provider with a key)")
     ap.add_argument("--failover", action="store_true", help="one suite through the normal failover router instead")
-    ap.add_argument("--sleep", type=float, default=float(os.getenv("EVAL_SLEEP_S", "4")),
+    ap.add_argument("--sleep", type=float, default=float(os.getenv("EVAL_SLEEP_S", "15")),
                     help="seconds between calls, to stay under free-tier rate limits")
     args = ap.parse_args()
 
@@ -177,6 +217,8 @@ async def main() -> int:
     settings = get_settings()
     problems = load_problems()
     cases = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))["cases"]
+    if args.tier:
+        cases = [c for c in cases if tier_of(c["id"]) == args.tier]
     if args.case:
         cases = [c for c in cases if c["id"] == args.case]
         if not cases:
@@ -196,13 +238,17 @@ async def main() -> int:
 
     results = {}
     for label, suite_settings in suites:
-        results[label] = await run_suite(label, suite_settings, cases, problems, args.repeats, args.sleep)
+        results[label] = await run_suite(label, suite_settings, cases, problems, args.repeats, args.sleep,
+                                       args.max_consecutive_errors, args.max_wait)
 
     summaries = [summarize(label, rows) for label, rows in results.items()]
     print(f"\nSUMMARY  prompt {PROMPT_VERSION}, {args.repeats} repeats")
     for s in summaries:
         print(f"  {s['provider']:<22} band_accuracy {s['band_accuracy']:<5} mean_stdev {s['mean_stdev']!s:<5} "
-              f"ordering {s['ordering']:<5} tier_bias {s['tier_bias']} errors {s['errors']}")
+              f"ordering {s['ordering']:<5} tier_bias {s['tier_bias']} errors {s['errors']}"
+              f"{' STOPPED EARLY' if s['stopped_early'] else ''}")
+        for m in s["error_samples"]:
+            print(f"    error sample: {m[:200]}")
         for f in s["order_failures"]:
             print(f"    ORDER {f}")
 

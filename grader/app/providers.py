@@ -46,16 +46,26 @@ def _retry_after(resp: httpx.Response) -> float | None:
     return float(m.group(1)) if m else None
 
 
+def _snippet(resp: httpx.Response, limit: int = 200) -> str:
+    """First part of the provider's error body, flattened to one line. Error bodies carry the real reason
+    (quota name, 'request too large', bad model); the status code alone often does not."""
+    text = " ".join((resp.text or "").split())
+    return text[:limit] + ("..." if len(text) > limit else "")
+
+
 def _raise_for_status(resp: httpx.Response, provider: str) -> None:
     s = resp.status_code
     if s < 400:
         return
+    detail = _snippet(resp)
     if s in (400, 401, 403, 404):
         # Bad key, wrong model name, or a malformed request: retrying won't fix configuration.
-        raise GradingError("PROVIDER_CONFIG", f"{provider} rejected the request ({s}). Check the API key and model name.")
+        raise GradingError("PROVIDER_CONFIG",
+                           f"{provider} rejected the request ({s}). Check the API key and model name. {detail}")
     if s == 429:
-        raise GradingError("UPSTREAM_RATE_LIMITED", f"{provider} rate limit hit", retry_after_s=_retry_after(resp))
-    raise GradingError("UPSTREAM_UNAVAILABLE", f"{provider} returned {s}")
+        raise GradingError("UPSTREAM_RATE_LIMITED", f"{provider} rate limit hit (429). {detail}",
+                           retry_after_s=_retry_after(resp))
+    raise GradingError("UPSTREAM_UNAVAILABLE", f"{provider} returned {s}. {detail}", retry_after_s=_retry_after(resp))
 
 
 async def _post(client: httpx.AsyncClient, provider: str, url: str, *, headers: dict, body: dict,
@@ -65,12 +75,13 @@ async def _post(client: httpx.AsyncClient, provider: str, url: str, *, headers: 
     except httpx.TimeoutException as e:
         raise GradingError("UPSTREAM_UNAVAILABLE", f"{provider} timed out after {timeout:.0f}s") from e
     except httpx.TransportError as e:
-        raise GradingError("UPSTREAM_UNAVAILABLE", f"{provider} unreachable: {type(e).__name__}") from e
+        raise GradingError("UPSTREAM_UNAVAILABLE", f"{provider} unreachable: {type(e).__name__} {e}".strip()) from e
     _raise_for_status(resp, provider)
     try:
         return resp.json()
     except ValueError as e:
-        raise GradingError("UPSTREAM_UNAVAILABLE", f"{provider} returned a non-JSON body") from e
+        raise GradingError("UPSTREAM_UNAVAILABLE",
+                           f"{provider} returned {resp.status_code} with a non-JSON body. {_snippet(resp)}") from e
 
 
 class GeminiProvider:
@@ -156,7 +167,7 @@ class ProviderRouter:
     async def complete(self, system: str, user: str, *, json_mode: bool, deadline: Deadline) -> LLMResult:
         last: GradingError | None = None
         async with self._sem:
-            for p in self.providers:
+            for i, p in enumerate(self.providers):
                 wait = self._cooling(p)
                 if wait > 0:
                     last = GradingError("UPSTREAM_RATE_LIMITED", f"{p.name} cooling down", retry_after_s=wait)
@@ -169,7 +180,9 @@ class ProviderRouter:
                         self._cool_until[p.name] = time.monotonic() + (e.retry_after_s or 30.0)
                     if e.code not in FAILOVER_CODES:
                         raise
-                    log.warning("provider %s failed (%s); trying next", p.name, e.code)
+                    more = i < len(self.providers) - 1
+                    log.warning("provider %s failed: %s%s", p.name, e,
+                                "; trying next provider" if more else "; no more providers")
                     last = e
         assert last is not None
         if last.code == "UPSTREAM_RATE_LIMITED":
