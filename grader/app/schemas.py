@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from .contract import DIMENSION_DESCRIPTIONS, DimensionKey
+from .scoring import validate_weights, weighted_overall
 
 __all__ = ["DIMENSION_DESCRIPTIONS", "DimensionKey"]
 
@@ -20,6 +21,14 @@ class Rubric(BaseModel):
     tradeoffs: list[str]
     red_flags: list[str]
     expectations: str
+    # Contract v3: per-dimension importance (integers 0-5). None = every dimension counts equally,
+    # which is what attempts graded before weights existed were scored with.
+    weights: dict[str, int] | None = None
+
+    @field_validator("weights", mode="before")
+    @classmethod
+    def check_weights(cls, v):
+        return None if v is None else validate_weights(v)
 
 
 class GradeRequest(BaseModel):
@@ -81,8 +90,8 @@ class LLMGrade(BaseModel):
     def clip_gaps(cls, v: list[str]) -> list[str]:
         return _clip(v, 10)
 
-    def overall(self) -> float:
-        return round(sum(d.score for d in self.dimensions) / len(self.dimensions), 1)
+    def overall(self, weights: dict[str, int] | None = None) -> float:
+        return weighted_overall({d.key.value: d.score for d in self.dimensions}, weights)
 
 
 # ---------- responses ----------

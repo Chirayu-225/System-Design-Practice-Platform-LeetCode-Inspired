@@ -12,6 +12,7 @@ from . import prompts
 from .config import Settings
 from .errors import Deadline, GradingError
 from .providers import ProviderRouter
+from .scoring import weighted_overall
 from .schemas import (
     DimensionKey,
     DimensionScore,
@@ -72,7 +73,7 @@ class LLMGrader:
                 model=result.model,
                 prompt_version=prompts.PROMPT_VERSION,
                 usage=usage,
-                overall=grade.overall(),
+                overall=grade.overall(req.rubric.weights),
             )
         raise GradingError("INVALID_MODEL_OUTPUT", f"model output failed validation: {str(last_error)[:200]}")
 
@@ -138,7 +139,7 @@ class StubGrader:
             model="stub",
             prompt_version=prompts.PROMPT_VERSION,
             usage=Usage(),
-            overall=round(sum(d.score for d in dims) / len(dims), 1),
+            overall=weighted_overall({d.key.value: d.score for d in dims}, req.rubric.weights),
         )
 
     async def improve(self, req: ImproveRequest, deadline: Deadline) -> ImproveResponse:

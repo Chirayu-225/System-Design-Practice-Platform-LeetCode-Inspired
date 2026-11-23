@@ -9,6 +9,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -20,6 +22,10 @@ import java.util.stream.Collectors;
 public final class GradeValidator {
 
     public static final Set<String> IMPROVEMENT_KINDS = Set.of("FULL_REWRITE", "STAFF_ADDITIONS", "NONE");
+
+    /** Weight range from grading-contract.json "weighting"; GradingContract checks they agree at startup. */
+    public static final int MIN_WEIGHT = 0;
+    public static final int MAX_WEIGHT = 5;
 
     private GradeValidator() {
     }
@@ -62,8 +68,54 @@ public final class GradeValidator {
 
     /** Equal-weighted mean of the dimension scores, one decimal place. */
     public static BigDecimal overall(GradeResult g) {
-        double mean = g.dimensions().stream().mapToInt(DimensionScore::score).average().orElse(0);
-        return BigDecimal.valueOf(mean).setScale(1, RoundingMode.HALF_UP);
+        return overall(g, null);
+    }
+
+    /**
+     * Weighted mean: sum(weight * score) / sum(weight), one decimal, half up (contract v3 "weighting").
+     * Exact integer arithmetic, so it gives the same digit as grader/app/scoring.py for every input.
+     * Null weights mean weight 1 everywhere, which is how attempts graded before V4 were scored.
+     */
+    public static BigDecimal overall(GradeResult g, Map<String, Integer> weights) {
+        Map<String, Integer> w = weights == null ? equalWeights() : validateWeights(weights);
+        long weighted = 0;
+        long total = 0;
+        for (DimensionScore d : g.dimensions()) {
+            int wt = w.get(d.key());
+            weighted += (long) wt * d.score();
+            total += wt;
+        }
+        return BigDecimal.valueOf(weighted).divide(BigDecimal.valueOf(total), 1, RoundingMode.HALF_UP);
+    }
+
+    /** Every dimension exactly once, integers MIN_WEIGHT..MAX_WEIGHT, at least one above zero. */
+    public static Map<String, Integer> validateWeights(Map<String, Integer> weights) {
+        Set<String> expected = Arrays.stream(Dimension.values()).map(Dimension::key).collect(Collectors.toSet());
+        if (!weights.keySet().equals(expected)) {
+            throw new IllegalArgumentException("weights must name each dimension exactly once " + expected
+                    + ", got " + weights.keySet());
+        }
+        int sum = 0;
+        for (Map.Entry<String, Integer> e : weights.entrySet()) {
+            Integer v = e.getValue();
+            if (v == null || v < MIN_WEIGHT || v > MAX_WEIGHT) {
+                throw new IllegalArgumentException("weight for " + e.getKey() + " must be "
+                        + MIN_WEIGHT + "-" + MAX_WEIGHT + ", got " + v);
+            }
+            sum += v;
+        }
+        if (sum == 0) {
+            throw new IllegalArgumentException("at least one weight must be above zero");
+        }
+        return weights;
+    }
+
+    private static Map<String, Integer> equalWeights() {
+        Map<String, Integer> w = new HashMap<>();
+        for (Dimension d : Dimension.values()) {
+            w.put(d.key(), 1);
+        }
+        return w;
     }
 
     private static GraderException invalid(String message) {

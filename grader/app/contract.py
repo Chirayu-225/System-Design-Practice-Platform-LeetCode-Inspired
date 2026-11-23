@@ -23,3 +23,7 @@ IMPROVEMENT_KINDS: tuple[str, ...] = tuple(_raw["improvementKinds"])
 
 # code -> {"httpStatus": int, "retryable": bool}
 ERROR_CODES: dict[str, dict] = _raw["errorCodes"]
+
+# How the overall score is computed from dimension scores; Java implements the same rule and both
+# test suites check themselves against WEIGHTING["vectors"].
+WEIGHTING: dict = _raw["weighting"]

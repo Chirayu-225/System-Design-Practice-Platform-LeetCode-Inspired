@@ -7,6 +7,7 @@ import dev.scaleit.domain.Problem;
 import dev.scaleit.domain.Rubric;
 
 import java.util.List;
+import java.util.Map;
 
 /** Wire contract to the Python grader (snake_case JSON). Mirrors grader/app/schemas.py. */
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
@@ -23,7 +24,8 @@ public record GradeRequest(
             List<String> mustHave,
             List<String> tradeoffs,
             List<String> redFlags,
-            String expectations) {
+            String expectations,
+            Map<String, Integer> weights) {
     }
 
     /** Grades against the rubric snapshot taken at submission, not the problem's current rubric. */
@@ -35,7 +37,7 @@ public record GradeRequest(
                 problem.getPrompt(),
                 problem.getCategory().name(),
                 problem.getLevel().name(),
-                new WireRubric(r.mustHave(), r.tradeoffs(), r.redFlags(), r.expectations()),
+                new WireRubric(r.mustHave(), r.tradeoffs(), r.redFlags(), r.expectations(), r.weights()),
                 attempt.getAnswer());
     }
 }

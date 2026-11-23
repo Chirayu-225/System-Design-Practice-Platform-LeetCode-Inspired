@@ -113,7 +113,7 @@ public class JobRunner {
         GraderResponses.Grade response = grader.grade(GradeRequest.of(attempt), job.requestId());
         GradeResult grade = response.toResult();
         GradeValidator.validate(grade);
-        BigDecimal overall = GradeValidator.overall(grade);
+        BigDecimal overall = GradeValidator.overall(grade, attempt.getRubricSnapshot().weights());
         GraderResponses.Usage usage = response.usageOrNone();
 
         Attempt saved = tx.execute(status -> {

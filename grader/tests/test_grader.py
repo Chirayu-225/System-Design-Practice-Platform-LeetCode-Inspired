@@ -323,3 +323,56 @@ async def test_router_log_shows_message_and_last_provider_says_no_more(caplog):
     text = caplog.text
     assert "gemini returned 503. overloaded; trying next provider" in text
     assert "groq returned 413. too large; no more providers" in text
+
+
+# --- contract v3: weighted overall score (same vectors as Java's GradeValidatorTest) ---
+
+from app.contract import WEIGHTING, DimensionKey
+from app.scoring import validate_weights, weighted_overall
+
+
+@pytest.mark.parametrize("vector", WEIGHTING["vectors"], ids=lambda v: v["name"])
+def test_weighted_overall_matches_contract_vectors(vector):
+    assert weighted_overall(vector["scores"], vector["weights"]) == vector["overall"]
+
+
+def test_old_float_round_would_disagree_with_java_on_the_half_up_vector():
+    v = next(x for x in WEIGHTING["vectors"] if "half UP" in x["name"])
+    assert v["overall"] == 7.3 and round(7.25, 1) == 7.2  # why scoring.py uses Decimal
+
+
+@pytest.mark.parametrize("bad", [
+    {"requirements": 1},                                                        # missing keys
+    {**{k.value: 1 for k in DimensionKey}, "vibes": 1},                         # unknown key
+    {**{k.value: 1 for k in DimensionKey}, "requirements": 6},                  # above max
+    {**{k.value: 1 for k in DimensionKey}, "requirements": 1.5},                # not an integer
+    {**{k.value: 1 for k in DimensionKey}, "requirements": True},               # bool is not a weight
+    {k.value: 0 for k in DimensionKey},                                         # all zero
+])
+def test_invalid_weights_are_rejected(bad):
+    with pytest.raises(ValueError):
+        validate_weights(bad)
+
+
+def test_grade_request_accepts_weights_and_stub_uses_them(client):
+    weights = {"requirements": 5, "architecture": 0, "data_model": 0, "scalability": 0, "tradeoffs": 0,
+               "reliability_security": 0}
+    body = {**REQUEST, "rubric": {**REQUEST["rubric"], "weights": weights}}
+    r = client.post("/grade", json=body, headers=HEADERS)
+    assert r.status_code == 200, r.text
+    data = r.json()
+    req_score = next(d["score"] for d in data["dimensions"] if d["key"] == "requirements")
+    assert data["overall"] == float(req_score)  # only requirements counts
+
+
+def test_grade_request_with_bad_weights_is_rejected_by_contract(client):
+    body = {**REQUEST, "rubric": {**REQUEST["rubric"], "weights": {"requirements": 9}}}
+    assert client.post("/grade", json=body, headers=HEADERS).status_code == 422
+
+
+def test_evals_load_weights_for_every_seed_problem():
+    from evals.run import load_problems
+    problems = load_problems()
+    assert len(problems) == 12
+    for slug, p in problems.items():
+        assert validate_weights(p["rubric"]["weights"]), slug

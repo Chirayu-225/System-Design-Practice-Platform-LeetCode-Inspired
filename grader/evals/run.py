@@ -40,15 +40,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SEED_SQL = HERE.parents[1] / "app" / "src" / "main" / "resources" / "db" / "migration" / "V2__seed_problems.sql"
+MIGRATIONS = HERE.parents[1] / "app" / "src" / "main" / "resources" / "db" / "migration"
+SEED_SQL = MIGRATIONS / "V2__seed_problems.sql"
+WEIGHTS_SQL = MIGRATIONS / "V4__dimension_weights.sql"
 TIERS = ("weak", "medium", "strong")
 
 # ('slug', 'title', 'CATEGORY', 'LEVEL', $p$prompt$p$, $r$rubric$r$::jsonb)
+_WEIGHTS = re.compile(r"jsonb_set\(rubric, '\{weights\}', '(\{[^']*\})'::jsonb\) WHERE slug = '([^']+)'")
 _ROW = re.compile(r"\('([^']+)',\s*'((?:[^']|'')+)',\s*'([A-Z_]+)',\s*'([A-Z]+)',\s*\$p\$(.*?)\$p\$,\s*\$r\$(.*?)\$r\$::jsonb\)", re.S)
 
 
 def load_problems() -> dict:
-    """Reads problems straight from the seed migration, so the evals always use the real rubrics."""
+    """Reads problems straight from the migrations (V2 rubrics + V4 weights), so evals use what the app uses."""
     problems = {}
     for slug, title, category, level, prompt, rubric in _ROW.findall(SEED_SQL.read_text(encoding="utf-8")):
         r = json.loads(rubric)
@@ -57,6 +60,13 @@ def load_problems() -> dict:
             "rubric": {"must_have": r["mustHave"], "tradeoffs": r["tradeoffs"], "red_flags": r["redFlags"],
                        "expectations": r["expectations"]},
         }
+    for weights, slug in _WEIGHTS.findall(WEIGHTS_SQL.read_text(encoding="utf-8")):
+        if slug not in problems:
+            raise SystemExit(f"V4 sets weights for unknown problem {slug!r}")
+        problems[slug]["rubric"]["weights"] = json.loads(weights)
+    unweighted = [slug for slug, p in problems.items() if "weights" not in p["rubric"]]
+    if unweighted:
+        print(f"WARNING: no weights for {unweighted}; their overall score is an equal-weight mean")
     return problems
 
 
@@ -256,7 +266,9 @@ async def main() -> int:
     out.mkdir(exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     path = out / f"{stamp}-{PROMPT_VERSION}-{'+'.join(results)}.json".replace(":", "_")
-    path.write_text(json.dumps({"prompt_version": PROMPT_VERSION, "repeats": args.repeats,
+    from app.contract import CONTRACT_VERSION
+    path.write_text(json.dumps({"prompt_version": PROMPT_VERSION, "contract_version": CONTRACT_VERSION,
+                                "repeats": args.repeats,
                                 "summaries": summaries, "results": results}, indent=1), encoding="utf-8")
     print(f"saved {path.relative_to(HERE.parent)}")
 

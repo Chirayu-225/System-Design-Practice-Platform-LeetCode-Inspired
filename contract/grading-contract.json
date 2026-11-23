@@ -1,23 +1,172 @@
 {
-  "version": 2,
+  "version": 3,
   "dimensions": [
-    {"key": "requirements", "description": "Clarifies functional and non-functional requirements, scope, and estimates"},
-    {"key": "architecture", "description": "Coherent high-level components, APIs, and data flow"},
-    {"key": "data_model", "description": "Appropriate storage choices, schema, partitioning, and access patterns"},
-    {"key": "scalability", "description": "Identifies bottlenecks and scales them with justified techniques"},
-    {"key": "tradeoffs", "description": "Names alternatives and justifies choices against them"},
-    {"key": "reliability_security", "description": "Failure modes, recovery, consistency under failure, and security"}
+    {
+      "key": "requirements",
+      "description": "Clarifies functional and non-functional requirements, scope, and estimates"
+    },
+    {
+      "key": "architecture",
+      "description": "Coherent high-level components, APIs, and data flow"
+    },
+    {
+      "key": "data_model",
+      "description": "Appropriate storage choices, schema, partitioning, and access patterns"
+    },
+    {
+      "key": "scalability",
+      "description": "Identifies bottlenecks and scales them with justified techniques"
+    },
+    {
+      "key": "tradeoffs",
+      "description": "Names alternatives and justifies choices against them"
+    },
+    {
+      "key": "reliability_security",
+      "description": "Failure modes, recovery, consistency under failure, and security"
+    }
   ],
-  "improvementKinds": ["FULL_REWRITE", "STAFF_ADDITIONS", "NONE"],
+  "improvementKinds": [
+    "FULL_REWRITE",
+    "STAFF_ADDITIONS",
+    "NONE"
+  ],
   "errorCodes": {
-    "INVALID_TOKEN":         {"httpStatus": 401, "retryable": false},
-    "CONTRACT_MISMATCH":     {"httpStatus": 400, "retryable": false},
-    "INVALID_REQUEST":       {"httpStatus": 422, "retryable": false},
-    "PROVIDER_CONFIG":       {"httpStatus": 503, "retryable": false},
-    "UPSTREAM_RATE_LIMITED": {"httpStatus": 503, "retryable": true},
-    "UPSTREAM_UNAVAILABLE":  {"httpStatus": 503, "retryable": true},
-    "DEADLINE_EXCEEDED":     {"httpStatus": 504, "retryable": true},
-    "INVALID_MODEL_OUTPUT":  {"httpStatus": 502, "retryable": true},
-    "INTERNAL":              {"httpStatus": 500, "retryable": true}
+    "INVALID_TOKEN": {
+      "httpStatus": 401,
+      "retryable": false
+    },
+    "CONTRACT_MISMATCH": {
+      "httpStatus": 400,
+      "retryable": false
+    },
+    "INVALID_REQUEST": {
+      "httpStatus": 422,
+      "retryable": false
+    },
+    "PROVIDER_CONFIG": {
+      "httpStatus": 503,
+      "retryable": false
+    },
+    "UPSTREAM_RATE_LIMITED": {
+      "httpStatus": 503,
+      "retryable": true
+    },
+    "UPSTREAM_UNAVAILABLE": {
+      "httpStatus": 503,
+      "retryable": true
+    },
+    "DEADLINE_EXCEEDED": {
+      "httpStatus": 504,
+      "retryable": true
+    },
+    "INVALID_MODEL_OUTPUT": {
+      "httpStatus": 502,
+      "retryable": true
+    },
+    "INTERNAL": {
+      "httpStatus": 500,
+      "retryable": true
+    }
+  },
+  "weighting": {
+    "rule": "overall = sum(weight[d] * score[d]) / sum(weight[d]) over the six dimensions, rounded to 1 decimal, half UP. Weights are integers 0-5 from rubric.weights; weight 0 means the dimension does not count. A rubric without weights uses weight 1 for every dimension. Compute with exact decimals (BigDecimal / Decimal), never floats.",
+    "minWeight": 0,
+    "maxWeight": 5,
+    "vectors": [
+      {
+        "name": "no weights = equal mean (49/6 = 8.1666)",
+        "weights": null,
+        "scores": {
+          "requirements": 9,
+          "architecture": 8,
+          "data_model": 8,
+          "scalability": 8,
+          "tradeoffs": 8,
+          "reliability_security": 8
+        },
+        "overall": 8.2
+      },
+      {
+        "name": "all weights 1 behaves like no weights",
+        "weights": {
+          "requirements": 1,
+          "architecture": 1,
+          "data_model": 1,
+          "scalability": 1,
+          "tradeoffs": 1,
+          "reliability_security": 1
+        },
+        "scores": {
+          "requirements": 9,
+          "architecture": 8,
+          "data_model": 8,
+          "scalability": 8,
+          "tradeoffs": 8,
+          "reliability_security": 8
+        },
+        "overall": 8.2
+      },
+      {
+        "name": "exact .x5 rounds half UP (145/20 = 7.25 -> 7.3); banker's rounding would give 7.2",
+        "weights": {
+          "requirements": 4,
+          "architecture": 4,
+          "data_model": 4,
+          "scalability": 4,
+          "tradeoffs": 3,
+          "reliability_security": 1
+        },
+        "scores": {
+          "requirements": 8,
+          "architecture": 7,
+          "data_model": 7,
+          "scalability": 7,
+          "tradeoffs": 7,
+          "reliability_security": 8
+        },
+        "overall": 7.3
+      },
+      {
+        "name": "weight 0 ignores a dimension entirely",
+        "weights": {
+          "requirements": 1,
+          "architecture": 1,
+          "data_model": 1,
+          "scalability": 0,
+          "tradeoffs": 1,
+          "reliability_security": 0
+        },
+        "scores": {
+          "requirements": 6,
+          "architecture": 6,
+          "data_model": 6,
+          "scalability": 0,
+          "tradeoffs": 6,
+          "reliability_security": 0
+        },
+        "overall": 6.0
+      },
+      {
+        "name": "library-medium Groq run 2026-11-22 with library weights",
+        "weights": {
+          "requirements": 3,
+          "architecture": 1,
+          "data_model": 5,
+          "scalability": 1,
+          "tradeoffs": 2,
+          "reliability_security": 1
+        },
+        "scores": {
+          "requirements": 2,
+          "architecture": 1,
+          "data_model": 2,
+          "scalability": 0,
+          "tradeoffs": 4,
+          "reliability_security": 0
+        },
+        "overall": 1.9
+      }
+    ]
   }
 }
