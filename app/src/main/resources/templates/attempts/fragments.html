@@ -65,8 +65,9 @@
                 <div class="verdict" th:classappend="${tone}"
                      th:text="${s >= 8.5} ? 'Excellent design' : (${s >= 7} ? 'Solid design' : (${s >= 5} ? 'Developing' : 'Needs work'))">Solid design</div>
                 <div class="small muted" th:text="'Scored on ' + ${g.dimensions().size()} + ' dimensions against the ' + ${attempt.problem.level.label()} + ' rubric'">Scored on 6 dimensions</div>
+                <div class="small muted model-note">Different models can score the same answer a point or more apart, so compare attempts graded by the same model.</div>
             </div>
-            <span class="model-tag" th:text="${g.model()}"
+            <span class="model-tag" th:text="'graded by ' + ${@fmt.modelLabel(attempt.gradeModel ?: g.model())}"
                   th:title="'prompt ' + ${attempt.promptVersion ?: 'n/a'} + ' · ' + ${attempt.inputTokens} + ' in / ' + ${attempt.outputTokens} + ' out tokens'">model</span>
         </div>
 

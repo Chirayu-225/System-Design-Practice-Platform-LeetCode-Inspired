@@ -1,0 +1,29 @@
+# Profile for integration tests (*IT.java, run by "mvn verify").
+spring:
+  datasource:
+    # A separate database: the tests delete every attempt and job in it before each test.
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/scaleit_test}
+    username: ${TEST_DB_USER:scaleit}
+    password: ${TEST_DB_PASSWORD:scaleit}
+
+grader:
+  # GraderClient is replaced by a Mockito mock in the tests; no grader process is needed.
+  base-url: http://127.0.0.1:1
+  token: integration-test-token-not-a-secret
+  # Short but still valid timing (the startup invariants still apply).
+  request-timeout: 1s
+  read-timeout: 3s
+  lease: 13s
+  max-concurrency: 2
+  max-tries: 3
+  backoff-base: 50ms
+  backoff-max: 200ms
+  # No background polling: tests call JobPoller.poll() themselves, so they decide exactly when work runs.
+  # (The after-commit wake-up on submit still fires, as in production.)
+  poll-interval: PT1H
+  poll-initial-delay: PT1H
+
+scaleit:
+  submissions:
+    per-client: 1000
+    max-backlog: 1000

@@ -43,7 +43,7 @@ public class JobPoller {
         this.slots = new Semaphore(props.maxConcurrency());
     }
 
-    @Scheduled(fixedDelayString = "${grader.poll-interval}", initialDelayString = "PT2S")
+    @Scheduled(fixedDelayString = "${grader.poll-interval}", initialDelayString = "${grader.poll-initial-delay:PT2S}")
     public void tick() {
         poll();
     }

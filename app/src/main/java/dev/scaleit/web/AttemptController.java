@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.util.List;
 import java.util.UUID;
 
 @Controller
@@ -127,7 +128,14 @@ public class AttemptController {
     @GetMapping("/attempts")
     @Transactional(readOnly = true)
     public String history(Model model) {
-        model.addAttribute("attempts", attempts.findTop50ByOrderByCreatedAtDesc());
+        List<Attempt> recent = attempts.findTop50ByOrderByCreatedAtDesc();
+        model.addAttribute("attempts", recent);
+        // Scores from different models aren't directly comparable, so say when the history mixes them.
+        model.addAttribute("gradedByModels", recent.stream()
+                .filter(Attempt::isGraded)
+                .map(Attempt::getGradeModel)
+                .filter(java.util.Objects::nonNull)
+                .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new)));
         model.addAttribute("dimensionStats", dimensionScores.weakestFirst());
         return "attempts/history";
     }

@@ -488,8 +488,10 @@ pre code { background: none; padding: 0; }
 
 /* ---------- history ---------- */
 
-.history-row { grid-template-columns: 9.5rem minmax(0, 1fr) 10rem 9rem 6.5rem; }
-.history-head { grid-template-columns: 9.5rem minmax(0, 1fr) 10rem 9rem 6.5rem; }
+.history-row { grid-template-columns: 9.5rem minmax(0, 1fr) 10rem 9rem 9rem; }
+.history-head { grid-template-columns: 9.5rem minmax(0, 1fr) 10rem 9rem 9rem; }
+.history-row .model-line { display: block; max-width: 9rem; margin-top: 0.2rem; font-family: var(--mono); font-size: 0.66rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.model-note { margin-top: 0.25rem; }
 .history-row .when { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
 @media (max-width: 760px) {
     .history-row { grid-template-columns: minmax(0, 1fr) auto; }

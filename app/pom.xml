@@ -101,6 +101,23 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!--
+              Integration tests (*IT.java) run against a real Postgres database, scaleit_test.
+              "mvn test" runs only the fast unit tests; "mvn verify" runs both.
+              Point them elsewhere with TEST_DB_URL / TEST_DB_USER / TEST_DB_PASSWORD.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 </project>
