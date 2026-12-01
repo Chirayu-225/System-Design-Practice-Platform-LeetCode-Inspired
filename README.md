@@ -1,3 +1,5 @@
+[![CI](https://github.com/Chirayu-225/System-Design-Practice-Platform-LeetCode-Inspired-/actions/workflows/ci.yml/badge.svg)](https://github.com/Chirayu-225/System-Design-Practice-Platform-LeetCode-Inspired-/actions/workflows/ci.yml)
+
 # ScaleIT
 
 **Practise system design and get your answer graded.**

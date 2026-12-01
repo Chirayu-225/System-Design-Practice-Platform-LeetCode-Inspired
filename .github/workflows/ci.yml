@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch makes an older run pointless.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Spring app (mvn verify)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: scaleit
+          POSTGRES_PASSWORD: scaleit
+          # The integration tests refuse to run against a database whose name doesn't end in _test.
+          POSTGRES_DB: scaleit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U scaleit -d scaleit_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Same values as the defaults in app/src/test/resources/application-it.yml.
+      TEST_DB_URL: jdbc:postgresql://localhost:5432/scaleit_test
+      TEST_DB_USER: scaleit
+      TEST_DB_PASSWORD: scaleit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: app/pom.xml
+      # No Gemini or Groq key anywhere: the integration tests replace the grader client with a mock.
+      - name: mvn verify
+        working-directory: app
+        run: mvn --batch-mode --no-transfer-progress verify
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-test-reports
+          path: |
+            app/target/surefire-reports
+            app/target/failsafe-reports
+
+  grader:
+    name: Python grader (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The tests run the grader in stub mode: no provider keys, no network.
+      GRADER_MODE: stub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: grader/requirements.txt
+      - name: Install dependencies
+        working-directory: grader
+        run: python -m pip install -r requirements.txt
+      - name: pytest
+        working-directory: grader
+        run: python -m pytest -q
