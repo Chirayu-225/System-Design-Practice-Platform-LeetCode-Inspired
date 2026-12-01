@@ -82,6 +82,19 @@ public class JobQueue {
                 """, delay.toMillis(), truncate(error), job.id(), job.leaseToken()) == 1;
     }
 
+    /**
+     * Hand a job back on graceful shutdown: runnable again right away, and the try is refunded, because
+     * stopping the app is not the job's fault. A no-op (false) if we no longer hold the lease.
+     */
+    public boolean release(ClaimedJob job) {
+        return jdbc.update("""
+                UPDATE grading_job
+                   SET status = 'QUEUED', next_run_at = now(), tries = greatest(tries - 1, 0),
+                       lease_token = NULL, locked_until = NULL, updated_at = now()
+                 WHERE id = ? AND lease_token = ? AND status = 'RUNNING'
+                """, job.id(), job.leaseToken()) == 1;
+    }
+
     /** Dead-letter: stop retrying. The row stays for inspection (SELECT * FROM grading_job WHERE status='DEAD'). */
     public boolean kill(ClaimedJob job, String error) {
         return jdbc.update("""
