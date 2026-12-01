@@ -1,4 +1,4 @@
-[![CI](https://github.com/Chirayu-225/System-Design-Practice-Platform-LeetCode-Inspired-/actions/workflows/ci.yml/badge.svg)](https://github.com/Chirayu-225/System-Design-Practice-Platform-LeetCode-Inspired-/actions/workflows/ci.yml)
+[![CI](https://github.com/Chirayu-225/System-Design-Practice-Platform-LeetCode-Inspired/actions/workflows/ci.yml/badge.svg)](https://github.com/Chirayu-225/System-Design-Practice-Platform-LeetCode-Inspired/actions/workflows/ci.yml)
 
 # ScaleIT
 
