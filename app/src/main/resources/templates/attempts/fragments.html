@@ -65,10 +65,7 @@
                 <div class="verdict" th:classappend="${tone}"
                      th:text="${s >= 8.5} ? 'Excellent design' : (${s >= 7} ? 'Solid design' : (${s >= 5} ? 'Developing' : 'Needs work'))">Solid design</div>
                 <div class="small muted" th:text="'Scored on ' + ${g.dimensions().size()} + ' dimensions against the ' + ${attempt.problem.level.label()} + ' rubric'">Scored on 6 dimensions</div>
-                <div class="small muted model-note">Different models can score the same answer a point or more apart, so compare attempts graded by the same model.</div>
             </div>
-            <span class="model-tag" th:text="'graded by ' + ${@fmt.modelLabel(attempt.gradeModel ?: g.model())}"
-                  th:title="'prompt ' + ${attempt.promptVersion ?: 'n/a'} + ' · ' + ${attempt.inputTokens} + ' in / ' + ${attempt.outputTokens} + ' out tokens'">model</span>
         </div>
 
         <div class="metrics">
@@ -89,11 +86,19 @@
         <div class="findings">
             <div class="strengths">
                 <h3>Strengths <span class="count" th:text="${g.strengths().size()}">3</span></h3>
-                <ul><li th:each="x : ${g.strengths()}" th:text="${x}">strength</li></ul>
+                <ul><li th:each="x : ${#lists.size(g.strengths()) > 3 ? g.strengths().subList(0, 3) : g.strengths()}" th:text="${x}">strength</li></ul>
+                <details class="more" th:if="${g.strengths().size() > 3}">
+                    <summary th:text="'Show all (' + ${g.strengths().size()} + ')'">Show all (5)</summary>
+                    <ul><li th:each="x : ${g.strengths().subList(3, g.strengths().size())}" th:text="${x}">strength</li></ul>
+                </details>
             </div>
             <div class="gaps">
                 <h3>Gaps <span class="count" th:text="${g.gaps().size()}">3</span></h3>
-                <ul><li th:each="x : ${g.gaps()}" th:text="${x}">gap</li></ul>
+                <ul><li th:each="x : ${#lists.size(g.gaps()) > 3 ? g.gaps().subList(0, 3) : g.gaps()}" th:text="${x}">gap</li></ul>
+                <details class="more" th:if="${g.gaps().size() > 3}">
+                    <summary th:text="'Show all (' + ${g.gaps().size()} + ')'">Show all (5)</summary>
+                    <ul><li th:each="x : ${g.gaps().subList(3, g.gaps().size())}" th:text="${x}">gap</li></ul>
+                </details>
             </div>
         </div>
 
@@ -122,16 +127,16 @@
     </div>
 
     <th:block th:if="${attempt.improvement != null}" th:switch="${attempt.improvement.kind()}">
-        <th:block th:case="'FULL_REWRITE'">
+        <details th:case="'FULL_REWRITE'" class="reference">
+            <summary class="btn btn-ghost">Show a stronger version of your design</summary>
             <div class="eyebrow">Reference answer</div>
-            <h3>A stronger version of your design</h3>
             <div class="md" th:utext="${@markdown.render(attempt.improvement.content())}"></div>
-        </th:block>
-        <th:block th:case="'STAFF_ADDITIONS'">
+        </details>
+        <details th:case="'STAFF_ADDITIONS'" class="reference">
+            <summary class="btn btn-ghost">Show what a staff engineer would add</summary>
             <div class="eyebrow">Staff-level review</div>
-            <h3>What a staff engineer would add</h3>
             <div class="md" th:utext="${@markdown.render(attempt.improvement.content())}"></div>
-        </th:block>
+        </details>
         <div th:case="*" class="alert good">Strong answer. There's nothing substantive to add.</div>
     </th:block>
 </div>

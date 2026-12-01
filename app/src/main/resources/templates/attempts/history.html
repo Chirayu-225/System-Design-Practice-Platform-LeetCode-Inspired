@@ -11,8 +11,6 @@
                 <div class="eyebrow">Review log</div>
                 <h1>Your history</h1>
                 <p class="muted">Your 50 most recent submissions, newest first.</p>
-                <p class="small muted model-note" th:if="${gradedByModels.size() > 1}"
-                   th:text="'These were graded by ' + ${gradedByModels.size()} + ' different models. The same answer can score a point or more apart on different models, so compare scores from the same model.'">mixed models note</p>
             </div>
             <a class="btn btn-ghost" th:href="@{/problems}">Browse problems <span aria-hidden="true">→</span></a>
         </div>
@@ -47,9 +45,7 @@
                 <span class="title"><span th:text="${a.problem.title}">title</span><span class="arrow">→</span></span>
                 <span class="cat"><th:block th:replace="~{fragments/layout :: category-tag(${a.problem.category})}"></th:block></span>
                 <span class="lvl"><th:block th:replace="~{fragments/layout :: level-tag(${a.problem.level})}"></th:block></span>
-                <span class="right"><th:block th:replace="~{fragments/layout :: status(${a})}"></th:block><span
-                        class="model-line" th:if="${a.graded}" th:text="${@fmt.modelLabel(a.gradeModel)}"
-                        th:title="${a.gradeModel}">model</span></span>
+                <span class="right"><th:block th:replace="~{fragments/layout :: status(${a})}"></th:block></span>
             </a>
             <div th:if="${attempts.isEmpty()}" class="empty">
                 <p>No reviews yet.</p>

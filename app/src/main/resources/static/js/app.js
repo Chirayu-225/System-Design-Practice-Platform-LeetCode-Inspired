@@ -34,25 +34,46 @@ function initEditor() {
 
 // ```mermaid fences render server-side as <pre><code class="language-mermaid">.
 // Swap them for <div class="mermaid"> and let Mermaid draw them.
+// A diagram that doesn't parse or draw is shown as its source in a code block with a short note,
+// instead of Mermaid's red "Syntax error in text" graphic. Diagrams inside a closed <details>
+// wait until it is opened (Mermaid can't measure hidden elements).
+function showMermaidSource(el, source) {
+    const box = document.createElement("div");
+    box.className = "mermaid-fallback";
+    const note = document.createElement("p");
+    note.className = "small muted";
+    note.textContent = "This diagram couldn't be drawn, so its source is shown instead.";
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    code.textContent = source;
+    pre.appendChild(code);
+    box.append(note, pre);
+    el.replaceWith(box);
+}
+
 async function renderMermaid(root) {
     if (typeof mermaid === "undefined") return;
-    const blocks = root.querySelectorAll("pre > code.language-mermaid");
-    if (blocks.length === 0) return;
-
-    const nodes = [];
-    blocks.forEach((code) => {
+    const blocks = [...root.querySelectorAll("pre > code.language-mermaid")]
+        .filter((code) => !code.closest("details:not([open])"));
+    for (const code of blocks) {
+        const source = code.textContent;
         const div = document.createElement("div");
         div.className = "mermaid";
-        div.textContent = code.textContent;
+        div.textContent = source;
         code.parentElement.replaceWith(div);
-        nodes.push(div);
-    });
-    try {
-        await mermaid.run({ nodes });
-    } catch (e) {
-        console.warn("Mermaid render failed", e);
+        try {
+            await mermaid.parse(source); // throws on invalid syntax, before anything is drawn
+            await mermaid.run({ nodes: [div] });
+        } catch (e) {
+            console.warn("Mermaid render failed", e);
+            showMermaidSource(div, source);
+        }
     }
 }
+
+document.addEventListener("toggle", (evt) => {
+    if (evt.target.matches?.("details[open]")) renderMermaid(evt.target);
+}, true);
 
 document.addEventListener("DOMContentLoaded", () => {
     if (typeof mermaid !== "undefined") {

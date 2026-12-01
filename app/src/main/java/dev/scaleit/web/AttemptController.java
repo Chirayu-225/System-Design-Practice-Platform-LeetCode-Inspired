@@ -24,10 +24,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
-import java.util.Objects;
-import java.util.TreeSet;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /** Attempts are private: only their owner (or an admin) can see them. Everything here needs a signed-in user. */
 @Controller
@@ -145,12 +142,6 @@ public class AttemptController {
         long userId = user(request).id();
         List<Attempt> recent = attempts.findTop50ByUserIdOrderByCreatedAtDesc(userId);
         model.addAttribute("attempts", recent);
-        // Scores from different models aren't directly comparable, so say when the history mixes them.
-        model.addAttribute("gradedByModels", recent.stream()
-                .filter(Attempt::isGraded)
-                .map(Attempt::getGradeModel)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toCollection(TreeSet::new)));
         model.addAttribute("dimensionStats", dimensionScores.weakestFirst(userId));
         return "attempts/history";
     }
