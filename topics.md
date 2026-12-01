@@ -131,8 +131,7 @@ covers both), so I kept the new bank focused elsewhere. Say so if you want more.
 4. **Cost and limits:** each problem is two LLM calls (generate, then dry run), about 126 calls in total on the
    free Gemini and Groq tiers. If a provider rate-limits, a batch can stall or fail; I will pause and report
    rather than hammer the quota. Generated titles and slugs may differ slightly from the titles above.
-5. **Auth:** `/admin` needs the admin login; I'll use the `testadmin` account already set up in `.env`
-   (local database only).
+5. **Auth:** `/admin` needs the admin login; I'll use the local admin account from `.env` (local database only).
 
 ## Decisions I need from you
 
