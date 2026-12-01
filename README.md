@@ -2,335 +2,151 @@
 
 # ScaleIT
 
-**Practise system design and get your answer graded.**
+ScaleIT is a system-design practice site in the style of LeetCode. You pick a problem, write your answer in Markdown (Mermaid diagrams work), and an AI grader scores it on six dimensions, explains each score, and then writes either an improved answer or the additions a staff engineer would make. Most of the engineering goes into making slow, rate-limited, failure-prone AI calls safe: every grade is a durable job in PostgreSQL that survives crashes, restarts, retries and double clicks without being lost or applied twice.
 
-You pick a design problem (a URL shortener, a payments ledger, a RAG platform...), write your answer in Markdown with optional Mermaid diagrams, and submit it. An AI grader scores it on six dimensions, explains each score, and then writes either an improved answer or the additions a staff engineer would make.
+<!-- SCREENSHOT: docs/screenshots/board.png -> uncomment the next line once the file exists -->
+<!-- ![Problem board](docs/screenshots/board.png) -->
+*[Screenshot placeholder: `docs/screenshots/board.png`, the problem board with search and filters]*
 
-Under the hood, ScaleIT is mostly about **making slow, unreliable AI calls safe**: every grade is a durable job in PostgreSQL that survives crashes, restarts, retries and duplicate clicks without being lost or applied twice.
+## Features
 
-| | |
-|---|---|
-| **App** | Java 21, Spring Boot 3.5, Thymeleaf + htmx, PostgreSQL, Flyway |
-| **Grader** | Python, FastAPI, httpx, Gemini and Groq (free tiers) with failover |
-| **Tests** | JUnit unit tests, integration tests on a real Postgres, and 55 pytest tests |
-| **Problems** | Open-ended: 12 seed problems plus any number added by admins, the AI generator, JSON import or users, across DBMS, SDE, AI Engineering and AI Security, at Learner / Experienced / Senior level |
+- **Problem board** with full-text search (Postgres `tsvector` + GIN), filters for domain, level, topic tag and your progress (not started, attempted, solved), and paging. Every filtered view is a shareable URL, and unknown filter values are ignored rather than rejected.
+- **Four domains, three levels:** DBMS, SDE, AI Engineering and AI Security, at Learner, Experienced and Senior level. 12 seed problems ship with the app.
+- **Answer editor** with Markdown and Mermaid rendering.
+- **AI grading** on six dimensions (requirements, architecture, data model, scalability, trade-offs, reliability and security) with per-dimension comments, strengths and gaps. Each problem sets its own dimension weights, and the overall score is computed by the Java app, not by the model.
+- **Improvement step:** a second job writes a full rewrite for weak answers or targeted additions for strong ones.
+- **Accounts:** register, sign in, per-user history and progress. Attempts are private.
+- **Open-ended catalogue:** problems can come from an admin editor, JSON import and export, an AI generator, or user submissions. All go through one validation gate and a draft, review, publish lifecycle.
+- **Dry run** for AI-generated and user-submitted problems before they can be published (see the design notes below).
+- **Operations:** health check that includes the grader, metrics for grade latency, queue depth, dead jobs and token use, and a correlation id that appears in both services' logs.
 
----
-
-## Contents
-
-1. [How it works](#how-it-works)
-2. [Architecture](#architecture)
-3. [Accounts and the problem catalogue](#accounts-and-the-problem-catalogue)
-4. [The job queue (the interesting part)](#the-job-queue-the-interesting-part)
-5. [How an answer is scored](#how-an-answer-is-scored)
-6. [Getting started (Windows)](#getting-started-windows)
-7. [Configuration](#configuration)
-8. [Testing and evaluation](#testing-and-evaluation)
-9. [Monitoring](#monitoring)
-10. [Project layout](#project-layout)
-11. [Known limitations](#known-limitations)
-
----
-
-## How it works
-
-1. **Pick a problem.** Each problem has a prompt, a level, and a rubric: must-have points, red flags, and a weight for each scoring dimension.
-2. **Write and submit.** The answer is saved as a `PENDING` attempt, together with a snapshot of the rubric, and a grading job is added to the queue in the same transaction. The page returns immediately.
-3. **A worker grades it.** A background worker claims the job, sends the answer to the Python grader, validates the response, and saves the score.
-4. **The page updates by itself.** htmx polls the result fragment until the attempt is `GRADED` (or `FAILED` with a readable reason).
-5. **The improvement follows.** Once the score is saved, a second job asks the grader for an improvement: a full rewrite for weak answers, or targeted additions for strong ones.
-6. **Track progress.** Every attempt is kept in your history, with per-dimension scores you can query ("what is my weakest area?").
-
----
+<!-- SCREENSHOT: docs/screenshots/result.png -->
+<!-- ![A graded answer](docs/screenshots/result.png) -->
+*[Screenshot placeholder: `docs/screenshots/result.png`, a graded attempt with per-dimension scores and the improvement]*
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    U[Browser<br/>Thymeleaf + htmx] -->|submit answer| C[Spring Boot app]
-    C -->|attempt + job,<br/>one transaction| DB[(PostgreSQL)]
-    P[Job poller<br/>virtual threads] -->|claim with<br/>SKIP LOCKED + lease| DB
-    P --> R[Job runner]
-    R -->|POST /grade, /improve<br/>shared token| G[Python grader<br/>FastAPI]
-    G -->|first choice| GEM[Gemini]
-    G -->|on 429 or outage| GROQ[Groq]
-    R -->|save score + complete job,<br/>one transaction| DB
-    U -->|poll result| C
+    B["Browser<br/>Thymeleaf + htmx"] -->|"submit answer"| A["Spring Boot app<br/>(web, auth, catalogue)"]
+    A -->|"attempt + job<br/>in one transaction"| DB[("PostgreSQL<br/>attempts, problems,<br/>grading_job queue")]
+    subgraph Worker["Same Spring process"]
+        P["JobPoller<br/>claim with SKIP LOCKED + lease"] --> R["JobRunner"]
+    end
+    P <-->|"claim, complete,<br/>retry, release"| DB
+    R -->|"POST /grade, /improve, /draft-problem<br/>shared token"| G["Python grader<br/>FastAPI"]
+    G -->|"first choice"| GEM["Gemini"]
+    G -->|"on 429 or outage"| GQ["Groq"]
+    R -->|"save score + complete job<br/>in one transaction"| DB
+    B -->|"poll result fragment"| A
 ```
 
-**Two services, one contract.**
+Two services share one contract file, `contract/grading-contract.json`. The Spring app owns everything that must be correct: the database, the queue, retries, response validation and the final score. The Python grader owns the model calls: prompts, provider failover and parsing the model's JSON.
 
-- The **Spring app** owns everything that must be correct: the database, the queue, retries, validation, and the final score.
-- The **Python grader** owns the AI calls: prompts, provider failover, and parsing the model's JSON.
-- They agree through `contract/grading-contract.json`: the six dimensions, error codes (and whether each is retryable), scoring weights, and **shared test vectors**. Both sides load the same file and test against the same vectors, so they can't drift apart.
+## Design decisions and tradeoffs
 
-**Security between them.** The grader only listens on `127.0.0.1` and rejects any request without the shared `GRADER_TOKEN` (compared in constant time). The Spring app also binds to `127.0.0.1` by default, so nobody on your Wi-Fi can submit answers that spend your API quota.
+### A durable queue in Postgres, not a broker
 
----
+Grading calls take up to 90 seconds, hit free-tier rate limits and fail often, so the grade is never computed inside the web request. Submitting an answer inserts the attempt and a `grading_job` row in one transaction. A poller then claims jobs with `FOR UPDATE SKIP LOCKED`, which lets any number of workers or app instances poll at once without taking the same job twice and without a leader or a distributed lock.
 
-## Accounts and the problem catalogue
+- **Leases:** a claim is valid until `locked_until`. If the worker dies, the lease expires and the job is claimed again.
+- **Fencing:** every write back (`complete`, `retryLater`, `kill`) is a compare-and-set on the lease token, and "save the grade" and "complete the job" share one transaction. A slow worker whose lease already expired has its write rolled back instead of overwriting the new owner's result. The grade is also version-checked (`UPDATE ... WHERE version = ?`).
+- **Shutdown:** on SIGTERM the poller stops claiming and gives running jobs a grace period. Jobs still running after it are released back to the queue with the try refunded, so the next start picks them up at once. After a hard kill nothing can release a job, so it is reclaimed when its lease expires.
+- **Retries:** exponential backoff that honours `Retry-After`, then a dead-letter state after the maximum number of tries. A bulkhead limits concurrent grader calls, and new submissions are refused while too many jobs are open.
+- **Idempotency:** each submit form carries a key, so a double click or a retried POST returns the same attempt instead of a second paid grade.
 
-**The catalogue is open-ended.** Problems come from four sources, and every one goes through the same validation gate before it is saved:
+*Tradeoffs.* Delivery is at-least-once: a crash after the grader call repeats the call, and the state changes are idempotent so repeating is harmless but spends quota. Polling adds up to a poll interval of latency (an after-commit event wakes the poller immediately in the common case), and throughput is bounded by what one Postgres can do, which is far more than a free-tier AI quota allows. In exchange there is no broker to run, and the queue is plain SQL that you can inspect and test against a real database. The integration tests do exactly that: concurrent claims, expired leases, fenced-out zombies, graceful shutdown and a killed app.
 
-| Source | How | Starts as |
-|---|---|---|
-| Seed | Flyway migrations (the original 12) | Published |
-| Admin | Editor at `/admin/problems/new`, or JSON import at `/admin/import` | Draft |
-| AI | `/admin/generate`: pick a topic, domain and level; the grader writes the prompt, rubric, weights and tags | Draft |
-| User | Any signed-in user at `/submit-problem` (at most 5 waiting at once) | In review |
+### A separate grader and a shared JSON contract
 
-```
-DRAFT --> IN_REVIEW --publish--> PUBLISHED --archive--> ARCHIVED
-   \________________\--reject--> REJECTED --reopen--> DRAFT
-```
+The model calls live in a small Python service, because the provider SDK and prompt iteration are easier there and because a slow, flaky dependency is better isolated behind an HTTP boundary. The two sides agree through `contract/grading-contract.json`: the dimensions, the error codes (and whether each is retryable), the scoring weights and shared test vectors. Both sides load the file and run the same vectors, so they cannot drift apart silently. Spring validates every response before saving it (all six dimensions exactly once, scores in range, a model name and prompt version) and recomputes the weighted overall score with `BigDecimal` half-up rounding, so the model never decides the number. The grader listens on `127.0.0.1` and requires a shared token.
 
-- **Validation gate** (`ProblemValidator`): title and prompt lengths, 3-12 must-haves, trade-offs, red flags, level expectations, weights 0-5 for all six dimensions, and 1-6 tags from a fixed vocabulary. Nothing invalid is ever stored.
-- **Dry run**: grades a deliberately vague answer against the rubric. If it scores 4.0 or more, the rubric is too vague to grade fairly. AI- and user-written problems can't be published without a passing dry run, and editing a draft clears it.
-- **Published problems are frozen**: attempts were made against that prompt.
-- **Export** (`/admin/problems/export`) writes published problems in the same JSON format the importer reads.
+*Tradeoff.* Two processes to run and one more failure mode (grader down), in exchange for a clean boundary and a contract that is tested from both sides.
 
-**The board** (`/problems`) is paged (25 per page) and searched in Postgres: full-text search over title and prompt (`tsvector` + GIN index), filters for domain, level, topic tag and your progress (not started / attempted / solved, where solved means a best score of 7.0+). Every filter is a URL, so filtered views are shareable.
+### A dry run for AI-generated problems
 
-**Accounts.** Register at `/register`; attempts, history, progress and "where to focus" are per user and private (someone else's attempt is a 404). Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` to create an admin on startup; attempts made before accounts existed are given to that admin.
+A generated rubric can be too vague to grade fairly. The dry run grades a deliberately weak, vague answer against the new rubric: a usable rubric scores it below 4.0, and a higher score means the rubric rewards anything. AI-generated and user-submitted problems cannot be published until a dry run passes, and editing a draft clears the result. Published problems are frozen, and every attempt keeps a snapshot of its rubric, so an old grade keeps its meaning.
 
-How the auth is built (no extra dependencies, because everything uses the JDK and Spring MVC already on the classpath):
+*Limits.* It catches one failure (a rubric that is too lenient) and nothing else. It does not check that the problem is good, that the rubric is correct, or that the grader is not too harsh, and the dry run is itself a model call, so it is noisy. An admin still reviews every problem before it goes live.
 
-- Passwords: PBKDF2-HMAC-SHA256, 600,000 iterations, random salt, constant-time compare.
-- Sessions: HTTP session, new session id on sign-in (no session fixation), `HttpOnly` + `SameSite=Lax` cookie.
-- CSRF: a per-session token on every POST (hidden field for forms, `X-CSRF-Token` header for htmx).
-- Throttling: 10 failed sign-ins per account or 30 per address in 15 minutes, checked *before* the password.
-- Access: `@RequireUser` / `@RequireAdmin` on controllers, checked by `AuthInterceptor`. A local-path check on `?next=` prevents open redirects.
+### Hand-built auth, and where it stops
 
-If ScaleIT is ever deployed for real, swapping this for Spring Security is a reasonable next step; the annotations and session model map onto it directly.
+Accounts use only what the JDK and Spring MVC already provide: PBKDF2-HMAC-SHA256 with 600,000 iterations and a random salt, a new session id on sign-in, `HttpOnly` and `SameSite=Lax` cookies, a per-session CSRF token on every POST, and failed-sign-in throttling (10 per account or 30 per address in 15 minutes, checked before the password). Access is enforced by `@RequireUser` and `@RequireAdmin` annotations; a normal user who opens an admin URL gets a 404. It was built this way to keep the dependency list short and to make the mechanics explicit.
 
----
+*Limits.* This has not been audited. Sessions and throttle counters live in memory, so a restart signs everyone out and several instances would not share them. There is no email verification, password reset or MFA. For a real deployment I would move to Spring Security with a shared session store. `AUTH_ENABLED=false` is a local testing switch that makes everyone an admin called `dev`; never expose it.
 
-## The job queue (the interesting part)
+<!-- SCREENSHOT: docs/screenshots/admin-review.png -->
+<!-- ![Admin review with dry run](docs/screenshots/admin-review.png) -->
+*[Screenshot placeholder: `docs/screenshots/admin-review.png`, an admin review page showing the publishing gate and a dry-run result]*
 
-AI calls are slow (up to 90 s), rate-limited, and fail often. A naive design (an in-memory queue, or calling the grader inside the web request) loses work on a restart and can apply the same grade twice. ScaleIT uses a **durable queue in PostgreSQL**, with no message broker.
+## Known limitations
 
-### Claiming jobs
+- **Local only.** The app binds to `127.0.0.1` and is not deployed anywhere. Do not expose it to a network as it is.
+- **In-memory state.** Sessions, sign-in throttling and the per-user submission rate limit are held in memory per instance.
+- **Grader quality is only partly measured.** The eval set has 12 golden answers. In the recorded Groq runs, band accuracy was 75% to 92% and the grader scored about 1.0 to 1.4 points below the expected bands on average. Treat scores as feedback, not a verdict. The Gemini runs stopped early on quota errors, so there is no complete Gemini result.
+- **Free-tier quotas** limit grading throughput, which is why the default concurrency is 2.
+- **Generated problems are unreviewed by default.** They start as drafts and need an admin to review and publish them.
+- **Windows-first tooling.** `run.cmd` and the database setup notes assume Windows. Other platforms use the manual steps below. CI runs on Linux.
+- **No deployment setup** (container image, hosting, secrets management) and no email.
 
-```sql
-UPDATE grading_job SET status = 'RUNNING', lease_token = ?, locked_until = now() + lease ...
- WHERE id IN (SELECT id FROM grading_job
-               WHERE (status = 'QUEUED'  AND next_run_at  <= now())
-                  OR (status = 'RUNNING' AND locked_until <  now())   -- expired lease: worker died
-               ORDER BY next_run_at LIMIT ?
-               FOR UPDATE SKIP LOCKED)
-```
+## Quick start
 
-- **`FOR UPDATE SKIP LOCKED`**: any number of workers, threads or app instances can poll at the same time and never claim the same job. No leader election or distributed lock is needed.
-- **Leases**: a claim is valid only until `locked_until`. If a worker crashes, its lease expires and another worker picks the job up. Nothing is lost.
-- **Fencing tokens**: every write back (`complete`, `retryLater`, `kill`) checks `lease_token`. A slow worker whose lease has already expired can't overwrite the result of the worker that took over.
+You need Java 21, Maven, Python 3.11 or newer and a local PostgreSQL. A Gemini or Groq key is optional: stub mode returns fake but valid grades with no key and no network.
 
-### Running a job
-
-```
-1. read the attempt                         (short transaction)
-2. call the grader                          (NO transaction or lock held during the slow call)
-3. in ONE transaction:
-     re-read the attempt, save the score    (optimistic lock: UPDATE ... WHERE version = ?)
-     queue the IMPROVE job
-     complete this job with our lease token
-   if either check fails, everything rolls back
-```
-
-Work is **at-least-once** (a crash after step 2 repeats the call), and every state change is **idempotent**, so repeating a job is harmless; it only spends quota.
-
-### The other safety nets
-
-| Problem | What handles it |
-|---|---|
-| User double-clicks Submit, or the browser retries the POST | **Idempotency key** per form: the same key returns the same attempt instead of a second paid grade |
-| Provider rate limit or outage | Grader fails over Gemini → Groq; the job retries with **exponential backoff** (5 s up to 5 min), honouring `Retry-After` |
-| A job keeps failing | After 5 tries it is **dead-lettered** (`status = 'DEAD'`), kept for inspection, and the attempt shows a clear error |
-| Too many grader calls at once | A **semaphore bulkhead** on virtual threads (default 2 concurrent calls); extra jobs wait in the table, not in memory |
-| Queue backing up | **Load shedding**: new submissions are refused while 20 or more jobs are open |
-| One client spamming submits | **Sliding-window rate limit**: 6 submissions per minute per client |
-| App shuts down mid-job | **Graceful shutdown**: stop claiming, give running jobs 10 s; unfinished ones are reclaimed when their lease expires |
-| Editing a problem later | The rubric is **snapshotted** on each attempt, so an old grade keeps its original meaning |
-
-Timing rules are checked at startup: the request timeout plus 2 s must fit inside the read timeout, and the read timeout plus 10 s must fit inside the lease. A job can never outlive its own lease.
-
----
-
-## How an answer is scored
-
-The grader scores six dimensions from 0 to 10:
-
-| Dimension | What it looks for |
-|---|---|
-| `requirements` | Clarifies functional and non-functional requirements, scope, and estimates |
-| `architecture` | Coherent high-level components, APIs, and data flow |
-| `data_model` | Appropriate storage, schema, partitioning, and access patterns |
-| `scalability` | Finds the bottlenecks and scales them with justified techniques |
-| `tradeoffs` | Names alternatives and justifies the choices made |
-| `reliability_security` | Failure modes, recovery, consistency under failure, and security |
-
-- The **overall score** is a weighted mean, and **each problem sets its own weights** (a database problem weights `data_model` higher than a chatbot-security problem does).
-- **Spring computes the official overall score**, not the AI. It uses `BigDecimal` with half-up rounding. The Python copy uses `Decimal` with the same rounding (Python's `round()` would turn 7.25 into 7.2 where Java gives 7.3), and both are tested against the shared vectors.
-- The grader's output is **validated before it is saved**: every dimension present exactly once, scores in range, and a model name and prompt version recorded. Invalid output is retried, never stored.
-- Each attempt also records the **model, prompt version, and token usage**, so any grade can be traced back to what produced it.
-
----
-
-## Getting started (Windows)
-
-### Prerequisites
-
-- **Java 21** and **Maven**
-- **Python 3.11+**
-- **PostgreSQL** (local)
-- A free **Gemini** and/or **Groq** API key, or none at all if you use stub mode
-
-### 1. Create the databases (once)
+**1. Create the databases** (once; run as the `postgres` superuser):
 
 ```
 psql -U postgres -f setup-db.sql
 ```
 
-This creates the `scaleit` user and two databases: `scaleit` for the app, and `scaleit_test` for the integration tests. Flyway creates the tables and the 12 seed problems on first start.
+This creates the `scaleit` role, the `scaleit` database and `scaleit_test` for the integration tests. Flyway creates the tables and the 12 seed problems on first start.
 
-### 2. Run
+**2. Windows:**
 
 ```
 run.cmd
 ```
 
-On the **first run**, `run.cmd` creates `.env` from `.env.example`, adds a random `GRADER_TOKEN`, and stops. Open `.env`, paste your `GEMINI_API_KEY` and/or `GROQ_API_KEY`, set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10+ characters) for the admin pages, and run `run.cmd` again.
+The first run creates `.env` from `.env.example`, adds a random `GRADER_TOKEN` and stops. Open `.env`, then either paste a `GEMINI_API_KEY` and/or `GROQ_API_KEY`, or set `GRADER_MODE=stub` to run without keys. To use the admin pages, set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10 or more characters). Run `run.cmd` again. It starts the grader in its own window, then the app.
 
-From then on, `run.cmd`:
-
-1. checks that ports 8080 and `GRADER_PORT` (default 8001) are free,
-2. creates the grader's virtual environment and installs its requirements,
-3. starts the grader in its own window,
-4. starts the Spring app with the `dev` profile.
-
-Open **http://127.0.0.1:8080**.
-
-### No API keys? Use stub mode
-
-Set `GRADER_MODE=stub` in `.env`. The grader returns fake but valid grades, uses no quota, and works offline. To watch retries and backoff happen, set `STUB_FAIL_RATE=0.5` (half of all calls fail) and `STUB_DELAY_S` to slow responses down.
-
----
-
-## Configuration
-
-Everything lives in **one `.env` file** at the project root, read by both the Spring app and the grader. `.env` is git-ignored; only `.env.example` is committed.
-
-| Setting | Purpose |
-|---|---|
-| `GEMINI_API_KEY`, `GROQ_API_KEY` | Provider keys |
-| `LLM_PROVIDERS` | Failover order, e.g. Gemini first, then Groq |
-| `GEMINI_MODEL`, `GROQ_MODEL` | Model names (if grading fails with `PROVIDER_CONFIG`, check the provider's model list) |
-| `GRADER_MODE` | `llm` for real grading, `stub` for offline development |
-| `REWRITE_BELOW` | Below this score the improvement is a full rewrite; at or above, only additions |
-| `STUB_FAIL_RATE`, `STUB_DELAY_S` | Fault injection in stub mode |
-| `GRADER_PORT` | Port the grader listens on (Spring reads the same value) |
-| `GRADER_TOKEN` | Shared secret between Spring and the grader; the app refuses to start without a strong one |
-| `DB_URL`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Admin account created on startup (review queue, import, AI generator) |
-| `REGISTRATION_OPEN` | `false` stops new sign-ups |
-| `SESSION_COOKIE_SECURE` | `true` when served over HTTPS |
-
-Tuning knobs (timeouts, lease, concurrency, retries, rate limits) are in `app/src/main/resources/application.yml`, each with a comment explaining it.
-
----
-
-## Testing and evaluation
-
-### Java (from `app/`)
+**2. macOS or Linux** (or Windows without `run.cmd`):
 
 ```
-mvn test      # unit tests: validator, backoff, rate limiter, grader client, contract
-mvn verify    # + integration tests against the real scaleit_test database
+cp .env.example .env
 ```
 
-The **integration tests** run the full Spring app on a real PostgreSQL with Flyway migrations applied, so the SQL that unit tests can't check is tested for real. Only the Python grader is faked. They cover:
-
-- two workers claiming concurrently **never get the same job**,
-- an **active lease is not stolen**; an **expired lease is reclaimed** and the old owner is **fenced out**,
-- `retryLater` waits until `next_run_at`; a **dead job is never claimed again**,
-- the full grading flow end to end, and the database constraints.
-
-As a safety check, they refuse to run against any database whose name doesn't end in `_test`, because they wipe the attempt and job tables before each test.
-
-### Python (from `grader/`)
+In `.env`, set `GRADER_TOKEN` to a random string of 16 or more characters, choose `GRADER_MODE=stub` or add provider keys, and optionally set `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Then start the grader and the app in two terminals:
 
 ```
-.venv\Scripts\python -m pytest -q
+cd grader
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
 ```
 
-### Grader quality evals
-
-`grader/evals/cases.json` holds **12 golden answers** of known quality (weak, medium, strong), each with the score band a correct grader should give. Bands are never tuned to make a prompt pass; a band changes only with a written reason that cites the rubric.
-
 ```
-.venv\Scripts\python -m evals.run --providers groq --repeats 2
-.venv\Scripts\python -m evals.run --failover          # the real Gemini -> Groq router
+cd app
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-Each run reports **band accuracy**, **consistency** (score spread across repeats), **ordering** (weak < medium < strong on the same problem), and **bias** per tier. The harness is quota-aware: it waits out `Retry-After` and stops early after repeated provider errors. Results are written to `grader/evals/results/` (git-ignored).
+(On Windows without `run.cmd`, use `.venv\Scripts\` instead of `.venv/bin/`.)
 
----
+**3. Open** http://127.0.0.1:8080, register an account, pick a problem and submit an answer.
 
-## Monitoring
-
-Spring Boot Actuator exposes health and metrics at `/actuator`:
-
-| Endpoint / metric | What it tells you |
-|---|---|
-| `/actuator/health` | App, database, and **grader reachability** |
-| `scaleit.grade.latency` | Submit to `GRADED`, end to end (with 30 s / 60 s / 120 s SLO buckets) |
-| `scaleit.jobs.open`, `scaleit.jobs.dead` | Queue depth and dead-lettered jobs |
-| `scaleit.job.duration`, `scaleit.job.failures` | Per job kind, outcome, and error code |
-| `scaleit.llm.tokens` | Tokens used, per model and direction |
-
-**Service level objectives** (defined in `application.yml`): 95% of attempts graded within 60 s, 99% of accepted attempts ending `GRADED` rather than `FAILED`, and zero dead jobs.
-
-Every log line carries a **correlation id** (`attempt-<id>-job-<id>-try-<n>`) that appears in both the Spring and the grader logs, so one grading run can be traced across both services.
-
----
-
-## Project layout
+**Run the tests:**
 
 ```
-ScaleIT/
-├─ run.cmd                     start everything (Windows)
-├─ setup-db.sql                one-time database setup
-├─ .env.example                settings template (copied to .env)
-├─ contract/
-│  └─ grading-contract.json    shared by Java and Python: dimensions, error codes, weights, test vectors
-├─ app/                        Spring Boot application
-│  └─ src/main/java/dev/scaleit/
-│     ├─ web/                  controllers (board, attempts, admin, submit), rate limiters, Markdown rendering
-│     ├─ catalog/              board search, validation gate, review/publish/import/AI generation
-│     ├─ auth/                 accounts, password hashing, sessions, CSRF, access checks
-│     ├─ grading/              grader client, response validation, scoring
-│     ├─ jobs/                 the durable queue: JobQueue, JobPoller, JobRunner, Backoff, metrics
-│     ├─ domain/               Attempt, Problem, Rubric, GradeResult, ...
-│     ├─ repo/                 Spring Data repositories
-│     └─ config/               contract loading, startup checks, grader health
-│  └─ src/main/resources/
-│     ├─ db/migration/         Flyway migrations V1–V6 (never edited, only added)
-│     ├─ templates/            Thymeleaf pages
-│     └─ application.yml       settings, with comments and SLOs
-└─ grader/                     Python grading service
-   ├─ app/                     FastAPI app, prompts, providers + failover, scoring, schemas
-   ├─ tests/                   pytest
-   └─ evals/                   golden cases and the eval harness
+cd app && mvn verify          # unit tests, then integration tests on the scaleit_test database
+cd grader && python -m pytest -q
 ```
 
----
+Neither needs an API key. The integration tests wipe the attempt and job tables, so they refuse to run on any database whose name does not end in `_test`. All settings live in the single root `.env` file; the tuning knobs (timeouts, lease, concurrency, retries, rate limits) are commented in `app/src/main/resources/application.yml`.
 
-## Known limitations
+## Tech stack
 
-- **Runs locally only.** The app binds to `127.0.0.1` on purpose and isn't deployed. Accounts exist, but there is no email verification or password reset yet.
-- **Sessions are in memory**, so a restart signs everyone out, and several instances would need a shared session store (Spring Session with Postgres or Redis).
-- **Rate limits and sign-in throttling are per app instance**, held in memory. With several instances behind a load balancer, it would need to move to Redis or Postgres.
-- **The AI grader tends to score harshly.** On the golden cases it lands about 1 to 1.4 points below the expected bands, and it was evaluated on only 12 cases. Treat scores as feedback, not as a verdict.
-- **Free-tier quotas** limit how many answers can be graded per minute; that's why the default concurrency is 2.
-- **The integration tests need a local PostgreSQL** (`scaleit_test`). There's no CI pipeline yet.
-- **`run.cmd` is Windows-only.** On macOS or Linux, start the grader with `uvicorn app.main:app` from `grader/` and the app with `mvn spring-boot:run` from `app/`.
+- **App:** Java 21 (virtual threads), Spring Boot 3.5, Spring MVC, Spring Data JPA, Thymeleaf, htmx, Flyway, Actuator, CommonMark
+- **Database:** PostgreSQL (full-text search, `SKIP LOCKED` queue)
+- **Grader:** Python 3.11, FastAPI, Pydantic, httpx, Gemini and Groq with failover
+- **Front end:** server-rendered pages, htmx for partial updates, EasyMDE editor, Mermaid
+- **Tests:** JUnit 5 and Mockito, integration tests on a real Postgres, pytest, a golden-answer eval harness for the grader
+- **CI:** GitHub Actions (`mvn verify` with a Postgres service container, and pytest)
