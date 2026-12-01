@@ -64,6 +64,24 @@ document.addEventListener("DOMContentLoaded", () => {
     renderMermaid(document);
 });
 
+// CSRF: every htmx request carries the session's token (plain forms send it as a hidden _csrf field).
+document.addEventListener("htmx:configRequest", (evt) => {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (meta) evt.detail.headers["X-CSRF-Token"] = meta.content;
+});
+
+// Slow admin actions (dry run, AI generation) are plain form posts that take up to a minute:
+// disable the button and say so, so nobody clicks twice and spends quota twice.
+document.addEventListener("submit", (evt) => {
+    const form = evt.target;
+    if (!form.matches?.("form[data-slow]")) return;
+    const button = evt.submitter || form.querySelector("button[type=submit]");
+    if (button) {
+        button.disabled = true;
+        button.textContent = form.dataset.slow;
+    }
+});
+
 document.addEventListener("htmx:afterSettle", (evt) => renderMermaid(evt.target));
 
 // Clear the saved draft once an attempt has been accepted.

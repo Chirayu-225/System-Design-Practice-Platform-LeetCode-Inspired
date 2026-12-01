@@ -20,7 +20,7 @@ import java.util.UUID;
  * Flyway migrations applied, so the SQL that unit tests can't check (SKIP LOCKED, leases,
  * @Version, constraints) runs for real. Only the grader is faked.
  *
- * Every test starts from empty attempt and job tables. The seed problems from V2/V4 stay.
+ * Every test starts from empty attempt, job and user tables, with only the seed problems (V2/V4/V5).
  */
 @SpringBootTest
 @ActiveProfiles("it")
@@ -53,6 +53,9 @@ public abstract class IntegrationTestBase {
                     + "': integration tests only run against a database whose name ends in _test");
         }
         jdbc.execute("TRUNCATE grading_job, attempt_dimension_score, attempt RESTART IDENTITY CASCADE");
+        // Not TRUNCATE ... CASCADE here: problem.created_by references app_user, and a cascade would wipe the seed problems.
+        jdbc.update("DELETE FROM problem WHERE source <> 'SEED'");
+        jdbc.update("DELETE FROM app_user");
     }
 
     protected Problem problem(String slug) {

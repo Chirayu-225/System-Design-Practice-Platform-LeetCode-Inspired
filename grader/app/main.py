@@ -15,7 +15,7 @@ from .contract import CONTRACT_VERSION
 from .errors import Deadline, GradingError
 from .grader import Grader, LLMGrader, StubGrader
 from .providers import build_router
-from .schemas import GradeRequest, GradeResponse, ImproveRequest, ImproveResponse
+from .schemas import DraftRequest, DraftResponse, GradeRequest, GradeResponse, ImproveRequest, ImproveResponse
 
 # ---------- logging with a correlation id (X-Request-Id from Spring: attempt-<id>-job-<id>-try-<n>) ----------
 
@@ -147,4 +147,14 @@ async def improve(req: ImproveRequest, deadline: Deadline = Depends(caller_deadl
                   grader: Grader = Depends(get_grader)) -> ImproveResponse:
     result = await _within(deadline, grader.improve(req, deadline))
     log.info("improvement kind=%s model=%s", result.kind, result.model)
+    return result
+
+
+@app.post("/draft-problem", response_model=DraftResponse, dependencies=GUARDS)
+async def draft_problem(req: DraftRequest, deadline: Deadline = Depends(caller_deadline),
+                        grader: Grader = Depends(get_grader)) -> DraftResponse:
+    """Writes a new problem and rubric for the admin generator. Spring validates it again before saving."""
+    result = await _within(deadline, grader.draft(req, deadline))
+    log.info("drafted %s/%s problem %r tags=%s model=%s", req.category, req.level, result.title[:80], result.tags,
+             result.model)
     return result

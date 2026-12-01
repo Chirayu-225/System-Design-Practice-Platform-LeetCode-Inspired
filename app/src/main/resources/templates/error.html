@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${status == 404} ? 'Not found' : 'Error')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('')}"></header>
+<main class="page">
+    <div class="container narrow">
+        <div class="panel ticks">
+            <div class="panel-body">
+                <div class="eyebrow mono" th:text="${status}">404</div>
+                <h1 th:text="${status == 404} ? 'Nothing here' : (${status == 403} ? 'Not allowed' : 'Something went wrong')">Nothing here</h1>
+                <p class="muted" th:if="${status == 403}">This form has expired or you are not allowed to do that. Reload the page and try again.</p>
+                <p class="muted" th:if="${status == 404}">That page doesn't exist, or it isn't yours to see.</p>
+                <a class="btn btn-ghost" th:href="@{/problems}">Back to problems</a>
+            </div>
+        </div>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

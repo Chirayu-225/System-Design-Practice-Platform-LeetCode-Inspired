@@ -10,8 +10,8 @@ Under the hood, ScaleIT is mostly about **making slow, unreliable AI calls safe*
 |---|---|
 | **App** | Java 21, Spring Boot 3.5, Thymeleaf + htmx, PostgreSQL, Flyway |
 | **Grader** | Python, FastAPI, httpx, Gemini and Groq (free tiers) with failover |
-| **Tests** | 42 JUnit tests (incl. integration tests on a real Postgres) and 32 pytest tests |
-| **Problems** | 12, across DBMS, SDE, AI Engineering and AI Security, at Learner / Experienced / Senior level |
+| **Tests** | JUnit unit tests, integration tests on a real Postgres, and 55 pytest tests |
+| **Problems** | Open-ended: 12 seed problems plus any number added by admins, the AI generator, JSON import or users, across DBMS, SDE, AI Engineering and AI Security, at Learner / Experienced / Senior level |
 
 ---
 
@@ -19,14 +19,15 @@ Under the hood, ScaleIT is mostly about **making slow, unreliable AI calls safe*
 
 1. [How it works](#how-it-works)
 2. [Architecture](#architecture)
-3. [The job queue (the interesting part)](#the-job-queue-the-interesting-part)
-4. [How an answer is scored](#how-an-answer-is-scored)
-5. [Getting started (Windows)](#getting-started-windows)
-6. [Configuration](#configuration)
-7. [Testing and evaluation](#testing-and-evaluation)
-8. [Monitoring](#monitoring)
-9. [Project layout](#project-layout)
-10. [Known limitations](#known-limitations)
+3. [Accounts and the problem catalogue](#accounts-and-the-problem-catalogue)
+4. [The job queue (the interesting part)](#the-job-queue-the-interesting-part)
+5. [How an answer is scored](#how-an-answer-is-scored)
+6. [Getting started (Windows)](#getting-started-windows)
+7. [Configuration](#configuration)
+8. [Testing and evaluation](#testing-and-evaluation)
+9. [Monitoring](#monitoring)
+10. [Project layout](#project-layout)
+11. [Known limitations](#known-limitations)
 
 ---
 
@@ -63,6 +64,43 @@ flowchart LR
 - They agree through `contract/grading-contract.json`: the six dimensions, error codes (and whether each is retryable), scoring weights, and **shared test vectors**. Both sides load the same file and test against the same vectors, so they can't drift apart.
 
 **Security between them.** The grader only listens on `127.0.0.1` and rejects any request without the shared `GRADER_TOKEN` (compared in constant time). The Spring app also binds to `127.0.0.1` by default, so nobody on your Wi-Fi can submit answers that spend your API quota.
+
+---
+
+## Accounts and the problem catalogue
+
+**The catalogue is open-ended.** Problems come from four sources, and every one goes through the same validation gate before it is saved:
+
+| Source | How | Starts as |
+|---|---|---|
+| Seed | Flyway migrations (the original 12) | Published |
+| Admin | Editor at `/admin/problems/new`, or JSON import at `/admin/import` | Draft |
+| AI | `/admin/generate`: pick a topic, domain and level; the grader writes the prompt, rubric, weights and tags | Draft |
+| User | Any signed-in user at `/submit-problem` (at most 5 waiting at once) | In review |
+
+```
+DRAFT --> IN_REVIEW --publish--> PUBLISHED --archive--> ARCHIVED
+   \________________\--reject--> REJECTED --reopen--> DRAFT
+```
+
+- **Validation gate** (`ProblemValidator`): title and prompt lengths, 3-12 must-haves, trade-offs, red flags, level expectations, weights 0-5 for all six dimensions, and 1-6 tags from a fixed vocabulary. Nothing invalid is ever stored.
+- **Dry run**: grades a deliberately vague answer against the rubric. If it scores 4.0 or more, the rubric is too vague to grade fairly. AI- and user-written problems can't be published without a passing dry run, and editing a draft clears it.
+- **Published problems are frozen**: attempts were made against that prompt.
+- **Export** (`/admin/problems/export`) writes published problems in the same JSON format the importer reads.
+
+**The board** (`/problems`) is paged (25 per page) and searched in Postgres: full-text search over title and prompt (`tsvector` + GIN index), filters for domain, level, topic tag and your progress (not started / attempted / solved, where solved means a best score of 7.0+). Every filter is a URL, so filtered views are shareable.
+
+**Accounts.** Register at `/register`; attempts, history, progress and "where to focus" are per user and private (someone else's attempt is a 404). Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` to create an admin on startup; attempts made before accounts existed are given to that admin.
+
+How the auth is built (no extra dependencies, because everything uses the JDK and Spring MVC already on the classpath):
+
+- Passwords: PBKDF2-HMAC-SHA256, 600,000 iterations, random salt, constant-time compare.
+- Sessions: HTTP session, new session id on sign-in (no session fixation), `HttpOnly` + `SameSite=Lax` cookie.
+- CSRF: a per-session token on every POST (hidden field for forms, `X-CSRF-Token` header for htmx).
+- Throttling: 10 failed sign-ins per account or 30 per address in 15 minutes, checked *before* the password.
+- Access: `@RequireUser` / `@RequireAdmin` on controllers, checked by `AuthInterceptor`. A local-path check on `?next=` prevents open redirects.
+
+If ScaleIT is ever deployed for real, swapping this for Spring Security is a reasonable next step; the annotations and session model map onto it directly.
 
 ---
 
@@ -159,7 +197,7 @@ This creates the `scaleit` user and two databases: `scaleit` for the app, and `s
 run.cmd
 ```
 
-On the **first run**, `run.cmd` creates `.env` from `.env.example`, adds a random `GRADER_TOKEN`, and stops. Open `.env`, paste your `GEMINI_API_KEY` and/or `GROQ_API_KEY`, and run `run.cmd` again.
+On the **first run**, `run.cmd` creates `.env` from `.env.example`, adds a random `GRADER_TOKEN`, and stops. Open `.env`, paste your `GEMINI_API_KEY` and/or `GROQ_API_KEY`, set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10+ characters) for the admin pages, and run `run.cmd` again.
 
 From then on, `run.cmd`:
 
@@ -191,6 +229,9 @@ Everything lives in **one `.env` file** at the project root, read by both the Sp
 | `GRADER_PORT` | Port the grader listens on (Spring reads the same value) |
 | `GRADER_TOKEN` | Shared secret between Spring and the grader; the app refuses to start without a strong one |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | PostgreSQL connection |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Admin account created on startup (review queue, import, AI generator) |
+| `REGISTRATION_OPEN` | `false` stops new sign-ups |
+| `SESSION_COOKIE_SECURE` | `true` when served over HTTPS |
 
 Tuning knobs (timeouts, lease, concurrency, retries, rate limits) are in `app/src/main/resources/application.yml`, each with a comment explaining it.
 
@@ -262,14 +303,16 @@ ScaleIT/
 │  └─ grading-contract.json    shared by Java and Python: dimensions, error codes, weights, test vectors
 ├─ app/                        Spring Boot application
 │  └─ src/main/java/dev/scaleit/
-│     ├─ web/                  controllers, rate limiter, Markdown rendering
+│     ├─ web/                  controllers (board, attempts, admin, submit), rate limiters, Markdown rendering
+│     ├─ catalog/              board search, validation gate, review/publish/import/AI generation
+│     ├─ auth/                 accounts, password hashing, sessions, CSRF, access checks
 │     ├─ grading/              grader client, response validation, scoring
 │     ├─ jobs/                 the durable queue: JobQueue, JobPoller, JobRunner, Backoff, metrics
 │     ├─ domain/               Attempt, Problem, Rubric, GradeResult, ...
 │     ├─ repo/                 Spring Data repositories
 │     └─ config/               contract loading, startup checks, grader health
 │  └─ src/main/resources/
-│     ├─ db/migration/         Flyway migrations V1–V4 (never edited, only added)
+│     ├─ db/migration/         Flyway migrations V1–V6 (never edited, only added)
 │     ├─ templates/            Thymeleaf pages
 │     └─ application.yml       settings, with comments and SLOs
 └─ grader/                     Python grading service
@@ -282,8 +325,9 @@ ScaleIT/
 
 ## Known limitations
 
-- **Runs locally only.** There's no user login, and the app binds to `127.0.0.1` on purpose. It isn't deployed.
-- **The rate limit is per app instance**, held in memory. With several instances behind a load balancer, it would need to move to Redis or Postgres.
+- **Runs locally only.** The app binds to `127.0.0.1` on purpose and isn't deployed. Accounts exist, but there is no email verification or password reset yet.
+- **Sessions are in memory**, so a restart signs everyone out, and several instances would need a shared session store (Spring Session with Postgres or Redis).
+- **Rate limits and sign-in throttling are per app instance**, held in memory. With several instances behind a load balancer, it would need to move to Redis or Postgres.
 - **The AI grader tends to score harshly.** On the golden cases it lands about 1 to 1.4 points below the expected bands, and it was evaluated on only 12 cases. Treat scores as feedback, not as a verdict.
 - **Free-tier quotas** limit how many answers can be graded per minute; that's why the default concurrency is 2.
 - **The integration tests need a local PostgreSQL** (`scaleit_test`). There's no CI pipeline yet.

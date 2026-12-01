@@ -16,6 +16,10 @@ from .scoring import weighted_overall
 from .schemas import (
     DimensionKey,
     DimensionScore,
+    DraftRequest,
+    DraftResponse,
+    LLMDraft,
+    Rubric,
     GradeRequest,
     GradeResponse,
     ImproveRequest,
@@ -34,6 +38,27 @@ class Grader(Protocol):
     async def grade(self, req: GradeRequest, deadline: Deadline) -> GradeResponse: ...
 
     async def improve(self, req: ImproveRequest, deadline: Deadline) -> ImproveResponse: ...
+
+    async def draft(self, req: DraftRequest, deadline: Deadline) -> DraftResponse: ...
+
+
+def _draft_response(draft: LLMDraft, allowed: list[str], model: str, usage: Usage) -> DraftResponse:
+    """Keep only tags from the vocabulary (Spring's foreign key would reject any other)."""
+    allowed_set = set(allowed)
+    tags = list(dict.fromkeys(t.strip().lower() for t in draft.tags if t.strip().lower() in allowed_set))
+    if not tags:
+        raise ValueError(f"no tag from allowed_tags (got {draft.tags})")
+    r = draft.rubric
+    return DraftResponse(
+        title=draft.title.strip(),
+        prompt=draft.prompt.strip(),
+        rubric=Rubric(must_have=r.must_have, tradeoffs=r.tradeoffs, red_flags=r.red_flags,
+                      expectations=r.expectations.strip(), weights=r.weights),
+        tags=tags,
+        model=model,
+        prompt_version=prompts.DRAFT_PROMPT_VERSION,
+        usage=usage,
+    )
 
 
 def improvement_kind(overall: float, rewrite_below: float) -> str:
@@ -91,6 +116,24 @@ class LLMGrader:
         if not text:
             raise GradingError("INVALID_MODEL_OUTPUT", "model returned an empty improvement")
         return ImproveResponse(kind=kind, content=text, **common)
+
+
+    async def draft(self, req: DraftRequest, deadline: Deadline) -> DraftResponse:
+        usage = Usage()
+        user = prompts.build_draft_message(req)
+        last_error: Exception | None = None
+        for attempt in (1, 2):  # one repair attempt, as for grades
+            result = await self.router.complete(prompts.DRAFT_SYSTEM, user, json_mode=True, deadline=deadline)
+            usage.add(result.input_tokens, result.output_tokens)
+            try:
+                draft = LLMDraft.model_validate(prompts.extract_json(result.text))
+                return _draft_response(draft, req.allowed_tags, result.model, usage)
+            except (ValidationError, ValueError) as e:
+                log.warning("draft failed validation (attempt %d, %s): %s", attempt, result.model, str(e)[:300])
+                last_error = e
+                if deadline.remaining() < MIN_SECONDS_FOR_REPAIR:
+                    break
+        raise GradingError("INVALID_MODEL_OUTPUT", f"drafted problem failed validation: {str(last_error)[:200]}")
 
 
 class StubGrader:
@@ -151,3 +194,22 @@ class StubGrader:
             prompt_version=prompts.PROMPT_VERSION,
             usage=Usage(),
         )
+
+    async def draft(self, req: DraftRequest, deadline: Deadline) -> DraftResponse:
+        await self._maybe_fail(deadline)
+        topic = req.topic.strip()
+        draft = LLMDraft.model_validate({
+            "title": f"[stub] Design {topic}"[:200],
+            "prompt": (f"## Scenario\n\n[stub] Design {topic} for 1M daily users at {req.level.lower()} level.\n\n"
+                       "## Task\n\nDescribe the requirements, architecture, data model, scaling plan and failure modes."),
+            "tags": req.allowed_tags[:1],
+            "rubric": {
+                "must_have": [f"[stub] Clear requirements for {topic}"[:300], "[stub] A data model with keys",
+                              "[stub] A caching or scaling plan"],
+                "tradeoffs": ["[stub] SQL vs NoSQL"],
+                "red_flags": ["[stub] No data model"],
+                "expectations": "[stub] A coherent end-to-end design at the stated level.",
+                "weights": {k.value: 3 for k in DimensionKey},
+            },
+        })
+        return _draft_response(draft, req.allowed_tags, "stub", Usage())

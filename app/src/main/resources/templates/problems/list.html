@@ -14,12 +14,14 @@
                     Every answer is scored on six dimensions against a rubric calibrated to your level.</p>
                 <div class="hero-actions">
                     <a class="btn btn-primary" href="#problem-set">Browse problems <span aria-hidden="true">→</span></a>
-                    <a class="btn btn-ghost" th:href="@{/attempts}">View your history</a>
+                    <a class="btn btn-ghost" th:if="${currentUser != null}" th:href="@{/attempts}">View your history</a>
+                    <a class="btn btn-ghost" th:if="${currentUser == null}" th:href="@{/register}">Create a free account</a>
                 </div>
                 <div class="stats">
                     <div class="stat"><div class="num" th:text="${totalProblems}">12</div><div class="lbl">Problems</div></div>
                     <div class="stat"><div class="num" th:text="${categories.length}">4</div><div class="lbl">Domains</div></div>
-                    <div class="stat"><div class="num" th:text="${levels.length}">3</div><div class="lbl">Levels</div></div>
+                    <div class="stat" th:if="${currentUser != null}"><div class="num" th:text="${solvedCount}">0</div><div class="lbl">You solved</div></div>
+                    <div class="stat" th:if="${currentUser == null}"><div class="num" th:text="${levels.length}">3</div><div class="lbl">Levels</div></div>
                     <div class="stat"><div class="num" th:text="${gradedCount}">0</div><div class="lbl">Reviews</div></div>
                 </div>
             </div>
@@ -88,27 +90,42 @@
     </div>
 
     <div class="container page" id="problem-set">
-        <!-- Swapped as a whole by HTMX so filter chips and rows stay in sync -->
+        <!-- Swapped as a whole by htmx so search, filters, rows and pager stay in sync.
+             Every link is built from the current ProblemQuery, so it keeps the other filters. -->
         <section id="board" th:fragment="board">
             <div class="section-head">
                 <div>
                     <div class="eyebrow">Problem set</div>
                     <h2>Choose a problem
-                        <span class="muted small mono" th:text="'(' + ${problems.size()} + ')'">(12)</span></h2>
+                        <span class="muted small mono" th:text="'(' + ${board.total()} + ')'">(12)</span></h2>
                 </div>
+                <a th:if="${query.filtered}" class="small" th:href="@{/problems}"
+                   hx-get="/problems" hx-target="#board" hx-swap="outerHTML" hx-push-url="true">Clear filters ×</a>
             </div>
+
+            <!-- Search: works as a plain GET form; with htmx it searches as you type.
+                 The input keeps focus across swaps because it has a stable id. -->
+            <form class="searchbar" method="get" th:action="@{/problems}" role="search"
+                  hx-get="/problems" hx-target="#board" hx-swap="outerHTML" hx-push-url="true"
+                  hx-trigger="input changed delay:350ms from:#problem-search, submit">
+                <input type="hidden" name="category" th:if="${query.category != null}" th:value="${query.category}">
+                <input type="hidden" name="level" th:if="${query.level != null}" th:value="${query.level}">
+                <input type="hidden" name="tag" th:if="${query.tag != null}" th:value="${query.tag}">
+                <input type="hidden" name="progress" th:if="${query.progress != null}" th:value="${query.progress}">
+                <label for="problem-search" class="sr-only">Search problems</label>
+                <input id="problem-search" type="search" name="q" th:value="${query.q}" maxlength="100" autocomplete="off"
+                       placeholder="Search problems, e.g. rate limiting, payments, cache">
+                <button type="submit" class="btn btn-ghost">Search</button>
+            </form>
 
             <div class="filters">
                 <div class="filter-row">
                     <span class="label">DOMAIN</span>
-                    <a class="chip" th:classappend="${selectedCategory == null} ? 'active'"
-                       th:href="${@fmt.filterUrl(null, selectedLevel)}"
-                       th:attr="hx-get=${@fmt.filterUrl(null, selectedLevel)}"
+                    <a class="chip" th:classappend="${query.category == null} ? 'active'"
+                       th:href="${query.withCategory(null).url()}" th:attr="hx-get=${query.withCategory(null).url()}"
                        hx-target="#board" hx-swap="outerHTML" hx-push-url="true">All</a>
-                    <a th:each="c : ${categories}" class="chip"
-                       th:classappend="${c == selectedCategory} ? 'active'"
-                       th:href="${@fmt.filterUrl(c, selectedLevel)}"
-                       th:attr="hx-get=${@fmt.filterUrl(c, selectedLevel)}"
+                    <a th:each="c : ${categories}" class="chip" th:classappend="${c == query.category} ? 'active'"
+                       th:href="${query.withCategory(c).url()}" th:attr="hx-get=${query.withCategory(c).url()}"
                        hx-target="#board" hx-swap="outerHTML" hx-push-url="true">
                         <span class="tag" th:classappend="'cat-' + ${c.name().toLowerCase()}"><span class="dot"></span></span>
                         <span th:text="${c.label()}">DBMS</span>
@@ -116,38 +133,85 @@
                 </div>
                 <div class="filter-row">
                     <span class="label">LEVEL</span>
-                    <a class="chip" th:classappend="${selectedLevel == null} ? 'active'"
-                       th:href="${@fmt.filterUrl(selectedCategory, null)}"
-                       th:attr="hx-get=${@fmt.filterUrl(selectedCategory, null)}"
+                    <a class="chip" th:classappend="${query.level == null} ? 'active'"
+                       th:href="${query.withLevel(null).url()}" th:attr="hx-get=${query.withLevel(null).url()}"
                        hx-target="#board" hx-swap="outerHTML" hx-push-url="true">All</a>
-                    <a th:each="l : ${levels}" class="chip"
-                       th:classappend="${l == selectedLevel} ? 'active'"
-                       th:href="${@fmt.filterUrl(selectedCategory, l)}"
-                       th:attr="hx-get=${@fmt.filterUrl(selectedCategory, l)}"
+                    <a th:each="l : ${levels}" class="chip" th:classappend="${l == query.level} ? 'active'"
+                       th:href="${query.withLevel(l).url()}" th:attr="hx-get=${query.withLevel(l).url()}"
                        hx-target="#board" hx-swap="outerHTML" hx-push-url="true">
                         <th:block th:replace="~{fragments/layout :: level-tag(${l})}"></th:block>
+                    </a>
+                </div>
+                <div class="filter-row">
+                    <span class="label">TOPIC</span>
+                    <a class="chip" th:classappend="${query.tag == null} ? 'active'"
+                       th:href="${query.withTag(null).url()}" th:attr="hx-get=${query.withTag(null).url()}"
+                       hx-target="#board" hx-swap="outerHTML" hx-push-url="true">All</a>
+                    <a th:each="t : ${tags}" class="chip" th:classappend="${t.slug() == query.tag} ? 'active'"
+                       th:href="${query.withTag(t.slug()).url()}" th:attr="hx-get=${query.withTag(t.slug()).url()}"
+                       hx-target="#board" hx-swap="outerHTML" hx-push-url="true">
+                        <span th:text="${t.label()}">Caching</span><span class="count mono" th:text="${t.problems()}">3</span>
+                    </a>
+                </div>
+                <div class="filter-row" th:if="${currentUser != null}">
+                    <span class="label">STATUS</span>
+                    <a class="chip" th:classappend="${query.progress == null} ? 'active'"
+                       th:href="${query.withProgress(null).url()}" th:attr="hx-get=${query.withProgress(null).url()}"
+                       hx-target="#board" hx-swap="outerHTML" hx-push-url="true">All</a>
+                    <a th:each="pr : ${progressValues}" class="chip" th:classappend="${pr == query.progress} ? 'active'"
+                       th:href="${query.withProgress(pr).url()}" th:attr="hx-get=${query.withProgress(pr).url()}"
+                       hx-target="#board" hx-swap="outerHTML" hx-push-url="true">
+                        <span class="progress-mark" th:classappend="'pm-' + ${pr.name().toLowerCase()}"></span>
+                        <span th:text="${pr.label()}">Solved</span>
                     </a>
                 </div>
             </div>
 
             <div class="panel board">
                 <div class="board-head">
-                    <span>#</span><span>Problem</span><span>Domain</span><span>Level</span><span class="right">Best</span>
+                    <span>#</span><span>Problem</span><span>Domain</span><span>Level</span>
+                    <span class="right" th:text="${currentUser != null} ? 'Your best' : 'Best'">Best</span>
                 </div>
-                <a th:each="p, stat : ${problems}" class="problem-row"
-                   th:href="@{/problems/{slug}(slug=${p.slug})}">
-                    <span class="idx" th:text="${#numbers.formatInteger(stat.count, 2)}">01</span>
-                    <span class="title"><span th:text="${p.title}">Title</span><span class="arrow">→</span></span>
-                    <span class="cat"><th:block th:replace="~{fragments/layout :: category-tag(${p.category})}"></th:block></span>
-                    <span class="lvl"><th:block th:replace="~{fragments/layout :: level-tag(${p.level})}"></th:block></span>
+                <a th:each="p, stat : ${board.rows()}" class="problem-row"
+                   th:href="@{/problems/{slug}(slug=${p.slug()})}">
+                    <span class="idx">
+                        <span th:if="${p.progress().name() == 'SOLVED'}" class="progress-mark pm-solved" title="Solved"></span>
+                        <span th:text="${#numbers.formatInteger(board.position(stat.index), 2)}">01</span>
+                    </span>
+                    <span class="title">
+                        <span th:text="${p.title()}">Title</span><span class="arrow">→</span>
+                        <span class="topics" th:unless="${p.tags().isEmpty()}">
+                            <th:block th:each="t : ${p.tags()}"><th:block
+                                    th:replace="~{fragments/layout :: topic-tag(${t}, ${tagLabels})}"></th:block></th:block>
+                        </span>
+                    </span>
+                    <span class="cat"><th:block th:replace="~{fragments/layout :: category-tag(${p.category()})}"></th:block></span>
+                    <span class="lvl"><th:block th:replace="~{fragments/layout :: level-tag(${p.level()})}"></th:block></span>
                     <span class="right">
-                        <th:block th:if="${bestScores.containsKey(p.id)}"><th:block
-                                th:replace="~{fragments/layout :: score(${bestScores.get(p.id)})}"></th:block></th:block>
-                        <span th:unless="${bestScores.containsKey(p.id)}" class="unattempted">--</span>
+                        <th:block th:if="${p.bestScore() != null}"><th:block
+                                th:replace="~{fragments/layout :: score(${p.bestScore()})}"></th:block></th:block>
+                        <span th:if="${p.bestScore() == null and p.attempts() > 0}" class="pill">tried</span>
+                        <span th:if="${p.bestScore() == null and p.attempts() == 0}" class="unattempted">--</span>
                     </span>
                 </a>
-                <div th:if="${problems.isEmpty()}" class="empty">No problems match these filters.</div>
+                <div th:if="${board.rows().isEmpty()}" class="empty">
+                    <p>No problems match these filters.</p>
+                    <a class="btn btn-ghost" th:href="@{/submit-problem}">Suggest one →</a>
+                </div>
             </div>
+
+            <nav class="pager" th:if="${board.totalPages() > 1}" aria-label="Pages">
+                <a class="chip" th:if="${board.hasPrevious()}"
+                   th:href="${query.withPage(board.page() - 1).url()}" th:attr="hx-get=${query.withPage(board.page() - 1).url()}"
+                   hx-target="#board" hx-swap="outerHTML" hx-push-url="true">← Prev</a>
+                <a th:each="n : ${board.nearbyPages()}" class="chip" th:classappend="${n == board.page()} ? 'active'"
+                   th:href="${query.withPage(n).url()}" th:attr="hx-get=${query.withPage(n).url()}"
+                   hx-target="#board" hx-swap="outerHTML" hx-push-url="true" th:text="${n}">1</a>
+                <a class="chip" th:if="${board.hasNext()}"
+                   th:href="${query.withPage(board.page() + 1).url()}" th:attr="hx-get=${query.withPage(board.page() + 1).url()}"
+                   hx-target="#board" hx-swap="outerHTML" hx-push-url="true">Next →</a>
+                <span class="hint mono" th:text="'page ' + ${board.page()} + ' of ' + ${board.totalPages()}">page 1 of 4</span>
+            </nav>
         </section>
     </div>
 </main>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Import problems')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('admin')}"></header>
+
+<main class="page">
+    <div class="container">
+        <div class="crumbs"><a th:href="@{/admin/problems}">review</a><span class="sep">/</span><span>import</span></div>
+        <div class="split">
+            <form class="panel ticks" method="post" th:action="@{/admin/import}" enctype="multipart/form-data">
+                <div class="panel-head"><span class="eyebrow">Import JSON</span>
+                    <span class="hint">each valid item becomes a draft</span></div>
+                <div class="panel-body form-stack">
+                    <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+                    <div th:if="${report != null}" class="alert good">
+                        <strong th:text="'Imported ' + ${report.created().size()} + ' draft(s), ' + ${report.failed().size()} + ' failed.'">Imported</strong>
+                        <p th:unless="${report.created().isEmpty()}">
+                            <a th:href="@{/admin/problems(status='DRAFT')}">Review the new drafts →</a></p>
+                    </div>
+                    <div th:if="${report != null and !report.failed().isEmpty()}" class="alert error">
+                        <ul><li th:each="f : ${report.failed()}" th:text="${f}">#2: reason</li></ul>
+                    </div>
+                    <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                    <label class="field">JSON file <span class="hint">up to 2 MB, 200 problems</span>
+                        <input type="file" name="file" accept="application/json,.json">
+                    </label>
+                    <label class="field">…or paste it
+                        <textarea name="json" rows="14" class="mono" th:text="${json}" placeholder="[ { ... }, { ... } ]"></textarea>
+                    </label>
+                    <button type="submit" class="btn btn-primary">Import</button>
+                </div>
+            </form>
+            <aside class="panel ticks spec">
+                <div class="panel-head"><span class="eyebrow">Format</span></div>
+                <div class="panel-body">
+                    <p class="small muted">A JSON array. This is also what "Export published" downloads, so you can move problems between installs.
+                        <code>slug</code> is optional (made from the title). Tags must come from the topic list.</p>
+<pre class="small"><code>[{
+  "slug": "notification-fanout",
+  "title": "Notification fan-out for a food delivery app",
+  "category": "SDE",
+  "level": "EXPERIENCED",
+  "tags": ["queues", "rate-limiting"],
+  "prompt": "Markdown prompt, 80+ characters...",
+  "rubric": {
+    "mustHave": ["...", "...", "..."],
+    "tradeoffs": ["..."],
+    "redFlags": ["..."],
+    "expectations": "What this level should cover",
+    "weights": {"requirements": 3, "architecture": 4,
+      "data_model": 2, "scalability": 4,
+      "tradeoffs": 3, "reliability_security": 3}
+  }
+}]</code></pre>
+                </div>
+            </aside>
+        </div>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

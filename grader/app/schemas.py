@@ -49,6 +49,17 @@ class ImproveRequest(BaseModel):
     overall: float = Field(ge=0, le=10)  # Spring's authoritative score decides the improvement kind
 
 
+class DraftRequest(BaseModel):
+    """/draft-problem: write a new problem on a topic. Mirrors DraftProblemRequest.java."""
+    category: Category
+    level: LevelName
+    topic: str = Field(min_length=3, max_length=200)
+    # The controlled tag vocabulary: the model may only pick from these.
+    allowed_tags: list[str] = Field(min_length=1, max_length=100)
+    # Recent titles in the category, so the model doesn't write the same problem again.
+    avoid_titles: list[str] = Field(default_factory=list, max_length=100)
+
+
 # ---------- LLM output (validated before we trust it) ----------
 
 def _clip(items: list[str], n: int, width: int = 400) -> list[str]:
@@ -94,6 +105,56 @@ class LLMGrade(BaseModel):
         return weighted_overall({d.key.value: d.score for d in self.dimensions}, weights)
 
 
+def _items(v: list[str], lo: int, hi: int, name: str) -> list[str]:
+    items = [str(i).strip() for i in v if str(i).strip()]
+    if not lo <= len(items) <= hi:
+        raise ValueError(f"{name}: expected {lo}-{hi} items, got {len(items)}")
+    if any(not 3 <= len(i) <= 300 for i in items):
+        raise ValueError(f"{name}: each item must be 3-300 characters")
+    return items
+
+
+class LLMDraftRubric(BaseModel):
+    must_have: list[str]
+    tradeoffs: list[str]
+    red_flags: list[str]
+    expectations: str = Field(min_length=20, max_length=1000)
+    weights: dict[str, int]
+
+    # Same limits as Spring's ProblemValidator, so a draft that passes here also passes there.
+    @field_validator("must_have")
+    @classmethod
+    def check_must_have(cls, v):
+        return _items(v, 3, 12, "must_have")
+
+    @field_validator("tradeoffs")
+    @classmethod
+    def check_tradeoffs(cls, v):
+        return _items(v, 1, 10, "tradeoffs")
+
+    @field_validator("red_flags")
+    @classmethod
+    def check_red_flags(cls, v):
+        return _items(v, 1, 10, "red_flags")
+
+    @field_validator("weights", mode="before")
+    @classmethod
+    def check_weights(cls, v):
+        return validate_weights(v)
+
+
+class LLMDraft(BaseModel):
+    title: str = Field(min_length=5, max_length=200)
+    prompt: str = Field(min_length=80, max_length=8000)
+    tags: list[str] = Field(min_length=1)
+    rubric: LLMDraftRubric
+
+    @field_validator("tags")
+    @classmethod
+    def clip_tags(cls, v: list[str]) -> list[str]:
+        return [str(t) for t in v][:6]  # trimmed, not rejected: too many tags isn't worth a retry
+
+
 # ---------- responses ----------
 
 class Usage(BaseModel):
@@ -121,6 +182,16 @@ class GradeResponse(BaseModel):
 class ImproveResponse(BaseModel):
     kind: ImprovementKind
     content: str | None = None
+    model: str
+    prompt_version: str
+    usage: Usage
+
+
+class DraftResponse(BaseModel):
+    title: str
+    prompt: str
+    rubric: Rubric
+    tags: list[str]
     model: str
     prompt_version: str
     usage: Usage

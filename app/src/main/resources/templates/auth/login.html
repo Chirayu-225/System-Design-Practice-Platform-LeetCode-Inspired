@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Sign in')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('')}"></header>
+
+<main class="page">
+    <div class="container narrow">
+        <form class="panel ticks auth-card" method="post" th:action="@{/login}">
+            <div class="panel-head"><span class="eyebrow">Sign in</span></div>
+            <div class="panel-body form-stack">
+                <div th:if="${error != null}" class="alert error" th:text="${error}">Wrong username or password.</div>
+                <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                <input type="hidden" name="next" th:value="${next}">
+                <label class="field">Username
+                    <input name="username" th:value="${username}" autocomplete="username" required autofocus maxlength="30">
+                </label>
+                <label class="field">Password
+                    <input name="password" type="password" autocomplete="current-password" required maxlength="128">
+                </label>
+                <button type="submit" class="btn btn-primary">Sign in →</button>
+                <p class="small muted" th:if="${registrationOpen}">New here?
+                    <a th:href="@{/register(next=${next})}">Create an account</a></p>
+            </div>
+        </form>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

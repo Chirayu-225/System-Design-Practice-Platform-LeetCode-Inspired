@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Submit a problem')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('submit')}"></header>
+
+<main class="page">
+    <div class="container wide">
+        <div class="section-head">
+            <div>
+                <div class="eyebrow">Community</div>
+                <h1>Submit a problem</h1>
+                <p class="muted">Seen a good design question in an interview? Write it up. An admin reviews every submission
+                    and checks the rubric before it goes on the board.</p>
+            </div>
+        </div>
+        <th:block th:if="${notice != null}"><div class="alert good flash" th:text="${notice}">Thanks</div></th:block>
+
+        <div class="split">
+            <aside class="panel ticks spec">
+                <div class="panel-head"><span class="eyebrow">Your submissions</span></div>
+                <div class="panel-body">
+                    <p th:if="${mine.isEmpty()}" class="small muted">None yet.</p>
+                    <ul class="attempt-list" th:unless="${mine.isEmpty()}">
+                        <li th:each="p : ${mine}">
+                            <a th:if="${p.published}" th:href="@{/problems/{s}(s=${p.slug})}" th:text="${p.title}">title</a>
+                            <span th:unless="${p.published}" th:text="${p.title}">title</span>
+                            <th:block th:replace="~{fragments/layout :: problem-status(${p.status})}"></th:block>
+                            <p th:if="${p.reviewNote != null}" class="small muted" th:text="'Reviewer: ' + ${p.reviewNote}">note</p>
+                        </li>
+                    </ul>
+                    <div class="eyebrow" style="margin-top:1rem">Tips</div>
+                    <p class="small muted">Make must-have points concrete ("idempotency key on payment requests"),
+                        not vague ("good design"). The grader scores answers against them.</p>
+                </div>
+            </aside>
+
+            <form class="panel ticks" method="post" th:action="@{/submit-problem}">
+                <div class="panel-head"><span class="eyebrow">New problem</span></div>
+                <div class="panel-body form-stack">
+                    <div th:if="${!formErrors.isEmpty()}" class="alert error">
+                        <strong>Not submitted:</strong>
+                        <ul><li th:each="e : ${formErrors}" th:text="${e}">error</li></ul>
+                    </div>
+                    <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                    <th:block th:replace="~{fragments/problem-form :: fields}"></th:block>
+                    <button type="submit" class="btn btn-primary">Submit for review →</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

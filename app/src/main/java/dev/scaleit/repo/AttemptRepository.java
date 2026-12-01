@@ -4,7 +4,9 @@ import dev.scaleit.domain.Attempt;
 import dev.scaleit.domain.AttemptStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -19,18 +21,17 @@ public interface AttemptRepository extends JpaRepository<Attempt, Long> {
     @EntityGraph(attributePaths = "problem")
     Optional<Attempt> findByIdempotencyKey(UUID idempotencyKey);
 
+    /** One learner's history. */
     @EntityGraph(attributePaths = "problem")
-    List<Attempt> findTop50ByOrderByCreatedAtDesc();
+    List<Attempt> findTop50ByUserIdOrderByCreatedAtDesc(Long userId);
 
-    List<Attempt> findTop10ByProblemIdOrderByCreatedAtDesc(Long problemId);
+    List<Attempt> findTop10ByProblemIdAndUserIdOrderByCreatedAtDesc(Long problemId, Long userId);
 
     long countByStatus(AttemptStatus status);
 
-    /** [problemId, bestScore] for every problem with at least one graded attempt. */
-    @Query("""
-            select a.problem.id, max(a.overallScore) from Attempt a
-            where a.status = dev.scaleit.domain.AttemptStatus.GRADED
-            group by a.problem.id
-            """)
-    List<Object[]> bestScoresByProblem();
+    /** Attempts made before accounts existed go to the first admin, so nobody loses their history. */
+    @Transactional
+    @Modifying
+    @Query("update Attempt a set a.userId = :userId where a.userId is null")
+    int claimUnowned(Long userId);
 }

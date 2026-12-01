@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Review queue')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('admin')}"></header>
+
+<main class="page">
+    <div class="container">
+        <div class="section-head">
+            <div>
+                <div class="eyebrow">Admin</div>
+                <h1>Problem review</h1>
+                <p class="muted" th:text="${waiting} + ' waiting for review. Oldest first.'">3 waiting for review.</p>
+            </div>
+            <div class="hero-actions">
+                <a class="btn btn-primary" th:href="@{/admin/generate}">Generate with AI</a>
+                <a class="btn btn-ghost" th:href="@{/admin/problems/new}">New problem</a>
+                <a class="btn btn-ghost" th:href="@{/admin/import}">Import JSON</a>
+                <a class="btn btn-ghost" th:href="@{/admin/problems/export}">Export published</a>
+            </div>
+        </div>
+        <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+
+        <div class="filter-row" style="margin-bottom:1rem">
+            <span class="label">STATUS</span>
+            <a class="chip" th:classappend="${selectedStatus == null} ? 'active'" th:href="@{/admin/problems}">To review</a>
+            <a th:each="s : ${statuses}" class="chip" th:classappend="${s == selectedStatus} ? 'active'"
+               th:href="@{/admin/problems(status=${s})}" th:text="${s.label()}">Draft</a>
+        </div>
+
+        <div class="panel board">
+            <div class="board-head admin-head">
+                <span>Status</span><span>Problem</span><span>Source</span><span>Level</span><span class="right">Dry run</span>
+            </div>
+            <a th:each="p : ${problems}" class="problem-row admin-row" th:href="@{/admin/problems/{id}(id=${p.id})}">
+                <span><th:block th:replace="~{fragments/layout :: problem-status(${p.status})}"></th:block></span>
+                <span class="title"><span th:text="${p.title}">Title</span>
+                    <span class="topics"><span class="tag" th:classappend="'cat-' + ${p.category.name().toLowerCase()}"><span class="dot"></span><span th:text="${p.category.label()}">DBMS</span></span>
+                    <span class="hint" th:text="'updated ' + ${@fmt.dateTime(p.updatedAt)}">updated</span></span>
+                </span>
+                <span class="small" th:text="${p.source.label()}">AI generated</span>
+                <span class="lvl"><th:block th:replace="~{fragments/layout :: level-tag(${p.level})}"></th:block></span>
+                <span class="right">
+                    <span th:if="${p.dryRun == null}" class="unattempted">--</span>
+                    <span th:if="${p.dryRun != null}" class="pill" th:classappend="${p.dryRun.passed()} ? 'st-published' : 'failed'"
+                          th:text="${p.dryRun.passed()} ? 'pass ' + ${p.dryRun.weakScore()} : 'fail ' + ${p.dryRun.weakScore()}">pass</span>
+                </span>
+            </a>
+            <div th:if="${problems.isEmpty()}" class="empty">Nothing here.</div>
+        </div>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

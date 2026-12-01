@@ -50,27 +50,41 @@ public class GradingService {
      */
     @Transactional
     public Attempt submit(Problem problem, String answer, UUID idempotencyKey) {
-        Optional<Attempt> existing = findExisting(idempotencyKey, answer);
+        return submit(problem, answer, idempotencyKey, null);
+    }
+
+    @Transactional
+    public Attempt submit(Problem problem, String answer, UUID idempotencyKey, Long userId) {
+        Optional<Attempt> existing = findExisting(idempotencyKey, answer, userId);
         if (existing.isPresent()) {
             return existing.get();
         }
         if (queue.countOpen() >= submissionProps.maxBacklog()) {
             throw new OverloadedException();
         }
-        Attempt attempt = attempts.saveAndFlush(new Attempt(problem, answer, idempotencyKey));
+        Attempt attempt = attempts.saveAndFlush(new Attempt(problem, answer, idempotencyKey, userId));
         queue.enqueue(attempt.getId(), JobKind.GRADE, graderProps.maxTries());
         events.publishEvent(new AttemptSubmittedEvent(attempt.getId()));
         return attempt;
     }
 
-    /** A replayed request returns the original attempt, but only if it carries the same answer. */
     @Transactional(readOnly = true)
     public Optional<Attempt> findExisting(UUID idempotencyKey, String answer) {
+        return findExisting(idempotencyKey, answer, null);
+    }
+
+    /**
+     * A replayed request returns the original attempt, but only if it carries the same answer and
+     * comes from the same user: a key is never a way to read someone else's attempt.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Attempt> findExisting(UUID idempotencyKey, String answer, Long userId) {
         if (idempotencyKey == null) {
             return Optional.empty();
         }
         Optional<Attempt> existing = attempts.findByIdempotencyKey(idempotencyKey);
-        if (existing.isPresent() && !existing.get().getAnswer().equals(answer)) {
+        if (existing.isPresent() && (!existing.get().getAnswer().equals(answer)
+                || !java.util.Objects.equals(existing.get().getUserId(), userId))) {
             throw new IdempotencyConflictException();
         }
         return existing;

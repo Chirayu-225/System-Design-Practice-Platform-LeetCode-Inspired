@@ -1,8 +1,6 @@
 package dev.scaleit.web;
 
-import dev.scaleit.domain.Category;
 import dev.scaleit.domain.Dimension;
-import dev.scaleit.domain.Level;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -39,19 +37,5 @@ public class Formatters {
             return gradeModel;
         }
         return gradeModel.substring(last + 1) + " (" + gradeModel.substring(0, first) + ")";
-    }
-
-    /** Filter link for the problem board; omits empty filters so URLs stay clean. */
-    public String filterUrl(Category category, Level level) {
-        StringBuilder url = new StringBuilder("/problems");
-        String sep = "?";
-        if (category != null) {
-            url.append(sep).append("category=").append(category.name());
-            sep = "&";
-        }
-        if (level != null) {
-            url.append(sep).append("level=").append(level.name());
-        }
-        return url.toString();
     }
 }

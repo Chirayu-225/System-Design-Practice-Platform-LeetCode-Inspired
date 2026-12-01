@@ -28,6 +28,14 @@ public record GradeRequest(
             Map<String, Integer> weights) {
     }
 
+    /** Grades an arbitrary answer against a problem's current rubric (the publishing dry run). */
+    public static GradeRequest forProblem(Problem problem, String answer) {
+        Rubric r = problem.getRubric();
+        return new GradeRequest(problem.getTitle(), problem.getPrompt(), problem.getCategory().name(),
+                problem.getLevel().name(),
+                new WireRubric(r.mustHave(), r.tradeoffs(), r.redFlags(), r.expectations(), r.weights()), answer);
+    }
+
     /** Grades against the rubric snapshot taken at submission, not the problem's current rubric. */
     public static GradeRequest of(Attempt attempt) {
         Problem problem = attempt.getProblem();

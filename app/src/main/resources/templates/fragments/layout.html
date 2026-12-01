@@ -4,6 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${title} + ' · ScaleIT'">ScaleIT</title>
+    <!-- app.js copies this into an X-CSRF-Token header on every htmx request -->
+    <meta name="csrf-token" th:content="${csrfToken}">
     <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
     <!-- Everything is self-hosted under /vendor: no CDN can change (or be hijacked to change) the scripts this page runs. -->
     <link rel="stylesheet" th:href="@{/vendor/fonts/fonts.css}">
@@ -17,7 +19,7 @@
 </head>
 <body>
 
-<!-- active: 'problems' | 'history' | '' -->
+<!-- active: 'problems' | 'history' | 'submit' | 'admin' | '' -->
 <header th:fragment="nav(active)" class="nav">
     <div class="container wide nav-inner">
         <a class="brand" th:href="@{/problems}" aria-label="ScaleIT home">
@@ -33,9 +35,43 @@
         <nav class="nav-links">
             <a th:href="@{/problems}" th:classappend="${active == 'problems'} ? 'active'">Problems</a>
             <a th:href="@{/attempts}" th:classappend="${active == 'history'} ? 'active'">History</a>
+            <a th:href="@{/submit-problem}" th:classappend="${active == 'submit'} ? 'active'">Submit a problem</a>
+            <a th:if="${currentUser != null and currentUser.admin}" th:href="@{/admin/problems}"
+               th:classappend="${active == 'admin'} ? 'active'">Admin</a>
         </nav>
+        <div class="nav-user">
+            <th:block th:if="${currentUser != null}">
+                <span class="who mono" th:text="${currentUser.username}">user</span>
+                <form method="post" th:action="@{/logout}" class="inline">
+                    <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                    <button type="submit" class="linklike">Sign out</button>
+                </form>
+            </th:block>
+            <th:block th:if="${currentUser == null}">
+                <a th:href="@{/login}">Sign in</a>
+                <a class="btn btn-ghost btn-sm" th:href="@{/register}">Create account</a>
+            </th:block>
+        </div>
     </div>
 </header>
+
+<!-- Flash messages after a redirect: notice (String), errors (List<String>) -->
+<th:block th:fragment="flash">
+    <div th:if="${notice != null}" class="alert good flash" th:text="${notice}">Saved.</div>
+    <div th:if="${errors != null and !errors.isEmpty()}" class="alert error flash">
+        <strong th:text="${errors.size() == 1} ? 'Please fix this:' : 'Please fix these:'">Please fix these:</strong>
+        <ul><li th:each="e : ${errors}" th:text="${e}">error</li></ul>
+    </div>
+</th:block>
+
+<!-- A problem tag (from the controlled vocabulary). labels: Map slug -> label -->
+<th:block th:fragment="topic-tag(slug, labels)">
+    <span class="topic" th:text="${labels.containsKey(slug)} ? ${labels.get(slug)} : ${slug}">caching</span>
+</th:block>
+
+<th:block th:fragment="problem-status(status)">
+    <span class="pill" th:classappend="'st-' + ${status.name().toLowerCase()}" th:text="${status.label()}">Draft</span>
+</th:block>
 
 <footer th:fragment="footer" class="footer">
     <div class="footer-inner container wide">

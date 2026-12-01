@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Generate a problem')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('admin')}"></header>
+
+<main class="page">
+    <div class="container narrow">
+        <div class="crumbs"><a th:href="@{/admin/problems}">review</a><span class="sep">/</span><span>generate</span></div>
+        <form class="panel ticks" method="post" th:action="@{/admin/generate}" data-slow="Writing the problem… (up to a minute)">
+            <div class="panel-head"><span class="eyebrow">Generate with AI</span>
+                <span class="hint">saved as a draft for you to review</span></div>
+            <div class="panel-body form-stack">
+                <th:block th:replace="~{fragments/layout :: flash}"></th:block>
+                <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                <label class="field">Topic
+                    <input name="topic" th:value="${topic}" required minlength="3" maxlength="200"
+                           placeholder="e.g. distributed rate limiter for a public API">
+                    <span class="hint">What the problem should be about. The model also picks topics and writes the rubric and weights.</span>
+                </label>
+                <div class="field-row">
+                    <label class="field">Domain
+                        <select name="category" required>
+                            <option th:each="c : ${categories}" th:value="${c}" th:text="${c.label()}"
+                                    th:selected="${c == selectedCategory}">DBMS</option>
+                        </select>
+                    </label>
+                    <label class="field">Level
+                        <select name="level" required>
+                            <option th:each="l : ${levels}" th:value="${l}" th:text="${l.label()}"
+                                    th:selected="${l == selectedLevel}">Learner</option>
+                        </select>
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-primary">Generate draft →</button>
+                <p class="small muted">AI drafts must pass a dry run before they can be published.</p>
+            </div>
+        </form>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

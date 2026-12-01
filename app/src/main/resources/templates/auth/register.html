@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Create account')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('')}"></header>
+
+<main class="page">
+    <div class="container narrow">
+        <form class="panel ticks auth-card" method="post" th:action="@{/register}">
+            <div class="panel-head"><span class="eyebrow">Create account</span></div>
+            <div class="panel-body form-stack">
+                <div th:if="${error != null}" class="alert error" th:text="${error}">That username is taken.</div>
+                <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                <input type="hidden" name="next" th:value="${next}">
+                <label class="field">Username
+                    <input name="username" th:value="${username}" autocomplete="username" required autofocus
+                           minlength="3" maxlength="30" pattern="[A-Za-z0-9_.\-]{3,30}">
+                    <span class="hint">3-30 characters: letters, digits, . _ -</span>
+                </label>
+                <label class="field">Password
+                    <input name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+                    <span class="hint">At least 10 characters. A passphrase is easiest.</span>
+                </label>
+                <label class="field">Confirm password
+                    <input name="confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+                </label>
+                <button type="submit" class="btn btn-primary">Create account →</button>
+                <p class="small muted">Already have one? <a th:href="@{/login(next=${next})}">Sign in</a></p>
+            </div>
+        </form>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

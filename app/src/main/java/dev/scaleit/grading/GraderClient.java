@@ -37,6 +37,10 @@ public class GraderClient {
         return post("/improve", request, GraderResponses.Improve.class, requestId);
     }
 
+    public GraderResponses.Draft draftProblem(DraftProblemRequest request, String requestId) {
+        return post("/draft-problem", request, GraderResponses.Draft.class, requestId);
+    }
+
     private <T> T post(String path, Object body, Class<T> type, String requestId) {
         try {
             T result = restClient.post()

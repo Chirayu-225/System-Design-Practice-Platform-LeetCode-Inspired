@@ -32,14 +32,17 @@ public class DimensionScoreRepository {
                 });
     }
 
-    /** Average score per dimension across all graded attempts, weakest first. */
-    public List<DimensionStat> weakestFirst() {
+    /** One learner's average score per dimension across their graded attempts, weakest first. */
+    public List<DimensionStat> weakestFirst(long userId) {
         return jdbc.query("""
-                SELECT dimension, round(avg(score), 1) AS average, count(*) AS attempts
-                  FROM attempt_dimension_score
-                 GROUP BY dimension
-                 ORDER BY average ASC, dimension
+                SELECT s.dimension, round(avg(s.score), 1) AS average, count(*) AS attempts
+                  FROM attempt_dimension_score s
+                  JOIN attempt a ON a.id = s.attempt_id
+                 WHERE a.user_id = ?
+                 GROUP BY s.dimension
+                 ORDER BY average ASC, s.dimension
                 """, (rs, i) -> new DimensionStat(rs.getString("dimension"),
-                Dimension.labelFor(rs.getString("dimension")), rs.getBigDecimal("average"), rs.getLong("attempts")));
+                Dimension.labelFor(rs.getString("dimension")), rs.getBigDecimal("average"), rs.getLong("attempts")),
+                userId);
     }
 }

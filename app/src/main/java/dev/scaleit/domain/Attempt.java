@@ -34,6 +34,10 @@ public class Attempt {
     @Column(nullable = false, columnDefinition = "text")
     private String answer;
 
+    /** Owner. Null only for attempts made before accounts existed (V6), until an admin claims them. */
+    @Column(name = "user_id")
+    private Long userId;
+
     @Column(name = "idempotency_key", unique = true)
     private UUID idempotencyKey;
 
@@ -90,7 +94,12 @@ public class Attempt {
     }
 
     public Attempt(Problem problem, String answer, UUID idempotencyKey) {
+        this(problem, answer, idempotencyKey, null);
+    }
+
+    public Attempt(Problem problem, String answer, UUID idempotencyKey, Long userId) {
         this.problem = problem;
+        this.userId = userId;
         this.answer = answer;
         this.idempotencyKey = idempotencyKey;
         this.rubricSnapshot = problem.getRubric();
@@ -163,6 +172,8 @@ public class Attempt {
     public long getVersion() { return version; }
     public Problem getProblem() { return problem; }
     public String getAnswer() { return answer; }
+    public Long getUserId() { return userId; }
+    public boolean isOwnedBy(Long user) { return userId != null && userId.equals(user); }
     public UUID getIdempotencyKey() { return idempotencyKey; }
     public Rubric getRubricSnapshot() { return rubricSnapshot; }
     public AttemptStatus getStatus() { return status; }

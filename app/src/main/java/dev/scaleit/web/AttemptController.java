@@ -1,7 +1,11 @@
 package dev.scaleit.web;
 
+import dev.scaleit.auth.CurrentUser;
+import dev.scaleit.auth.RequireUser;
+import dev.scaleit.auth.Sessions;
 import dev.scaleit.domain.Attempt;
 import dev.scaleit.domain.Problem;
+import dev.scaleit.domain.ProblemStatus;
 import dev.scaleit.grading.GradingService;
 import dev.scaleit.grading.GradingService.IdempotencyConflictException;
 import dev.scaleit.grading.GradingService.OverloadedException;
@@ -20,9 +24,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
+/** Attempts are private: only their owner (or an admin) can see them. Everything here needs a signed-in user. */
 @Controller
+@RequireUser
 public class AttemptController {
 
     static final int MIN_ANSWER_CHARS = 80;
@@ -56,7 +65,8 @@ public class AttemptController {
                          Model model,
                          HttpServletRequest request,
                          HttpServletResponse response) {
-        Problem problem = problems.findBySlugAndArchivedAtIsNull(slug)
+        long userId = user(request).id();
+        Problem problem = problems.findBySlugAndStatus(slug, ProblemStatus.PUBLISHED)
                 .orElseThrow(() -> new NotFoundException("No problem " + slug));
 
         String trimmed = answer.strip();
@@ -64,16 +74,20 @@ public class AttemptController {
             return error(model, "Your answer must be between %d and %d characters (currently %d)."
                     .formatted(MIN_ANSWER_CHARS, MAX_ANSWER_CHARS, trimmed.length()));
         }
+        if (idempotencyKey == null) {
+            // Without a key a retried POST would be graded (and paid for) twice. The form always sends one.
+            return error(model, "This form is out of date. Refresh the page and submit again.");
+        }
 
         Attempt attempt;
         try {
             // A replay of an accepted request skips the rate limit: it creates nothing new.
-            attempt = gradingService.findExisting(idempotencyKey, trimmed).orElse(null);
+            attempt = gradingService.findExisting(idempotencyKey, trimmed, userId).orElse(null);
             if (attempt == null) {
-                if (!rateLimiter.tryAcquire(request.getRemoteAddr())) {
+                if (!rateLimiter.tryAcquire("user:" + userId)) {
                     return error(model, "You're submitting faster than the AI free tiers allow. Wait a minute and try again.");
                 }
-                attempt = submitOrReplay(problem, trimmed, idempotencyKey);
+                attempt = submitOrReplay(problem, trimmed, idempotencyKey, userId);
             }
         } catch (IdempotencyConflictException e) {
             return error(model, "This form was already submitted with a different answer. Refresh the page to start a new attempt.");
@@ -89,11 +103,11 @@ public class AttemptController {
     }
 
     /** Two identical requests racing: the loser hits the unique constraint and returns the winner's attempt. */
-    private Attempt submitOrReplay(Problem problem, String answer, UUID key) {
+    private Attempt submitOrReplay(Problem problem, String answer, UUID key, long userId) {
         try {
-            return gradingService.submit(problem, answer, key);
+            return gradingService.submit(problem, answer, key, userId);
         } catch (DataIntegrityViolationException e) {
-            return gradingService.findExisting(key, answer).orElseThrow(() -> e);
+            return gradingService.findExisting(key, answer, userId).orElseThrow(() -> e);
         }
     }
 
@@ -105,43 +119,58 @@ public class AttemptController {
     /** Polled by the PENDING fragment every 2s. */
     @GetMapping("/attempts/{id}/result")
     @Transactional(readOnly = true)
-    public String result(@PathVariable Long id, Model model) {
-        model.addAttribute("attempt", load(id));
+    public String result(@PathVariable Long id, Model model, HttpServletRequest request) {
+        model.addAttribute("attempt", loadOwn(id, request));
         return "attempts/fragments :: result";
     }
 
     /** Polled by the improvement section while the IMPROVE job is still running. */
     @GetMapping("/attempts/{id}/improvement")
     @Transactional(readOnly = true)
-    public String improvement(@PathVariable Long id, Model model) {
-        model.addAttribute("attempt", load(id));
+    public String improvement(@PathVariable Long id, Model model, HttpServletRequest request) {
+        model.addAttribute("attempt", loadOwn(id, request));
         return "attempts/fragments :: improvement";
     }
 
     @GetMapping("/attempts/{id}")
     @Transactional(readOnly = true)
-    public String detail(@PathVariable Long id, Model model) {
-        model.addAttribute("attempt", load(id));
+    public String detail(@PathVariable Long id, Model model, HttpServletRequest request) {
+        model.addAttribute("attempt", loadOwn(id, request));
         return "attempts/detail";
     }
 
     @GetMapping("/attempts")
     @Transactional(readOnly = true)
-    public String history(Model model) {
-        List<Attempt> recent = attempts.findTop50ByOrderByCreatedAtDesc();
+    public String history(Model model, HttpServletRequest request) {
+        long userId = user(request).id();
+        List<Attempt> recent = attempts.findTop50ByUserIdOrderByCreatedAtDesc(userId);
         model.addAttribute("attempts", recent);
         // Scores from different models aren't directly comparable, so say when the history mixes them.
         model.addAttribute("gradedByModels", recent.stream()
                 .filter(Attempt::isGraded)
                 .map(Attempt::getGradeModel)
-                .filter(java.util.Objects::nonNull)
-                .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new)));
-        model.addAttribute("dimensionStats", dimensionScores.weakestFirst());
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(TreeSet::new)));
+        model.addAttribute("dimensionStats", dimensionScores.weakestFirst(userId));
         return "attempts/history";
     }
 
-    private Attempt load(Long id) {
-        return attempts.findWithProblemById(id)
+    /**
+     * Someone else's attempt is a 404, not a 403: sequential ids must not reveal which attempts exist.
+     * Admins can open any attempt (support and moderation).
+     */
+    private Attempt loadOwn(Long id, HttpServletRequest request) {
+        CurrentUser user = user(request);
+        Attempt attempt = attempts.findWithProblemById(id)
                 .orElseThrow(() -> new NotFoundException("No attempt " + id));
+        if (!attempt.isOwnedBy(user.id()) && !user.isAdmin()) {
+            throw new NotFoundException("No attempt " + id);
+        }
+        return attempt;
+    }
+
+    /** @RequireUser on the class guarantees a user; this only unwraps it. */
+    private static CurrentUser user(HttpServletRequest request) {
+        return Sessions.current(request).orElseThrow(() -> new IllegalStateException("AuthInterceptor let a guest through"));
     }
 }

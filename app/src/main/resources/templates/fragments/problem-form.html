@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--
+  The problem editor fields, shared by the admin editor and "Submit a problem".
+  Lists are one item per line. Needs: form (ProblemForm), categories, levels, dimensions, allTags (slug -> label).
+-->
+<th:block th:fragment="fields">
+    <label class="field">Title
+        <input name="title" th:value="${form.title}" required minlength="5" maxlength="200"
+               placeholder="Design a notification service for a food delivery app">
+    </label>
+    <div class="field-row">
+        <label class="field">Domain
+            <select name="category" required>
+                <option value="" th:selected="${form.category == null}">Choose…</option>
+                <option th:each="c : ${categories}" th:value="${c}" th:text="${c.label()}"
+                        th:selected="${c == form.category}">DBMS</option>
+            </select>
+        </label>
+        <label class="field">Level
+            <select name="level" required>
+                <option value="" th:selected="${form.level == null}">Choose…</option>
+                <option th:each="l : ${levels}" th:value="${l}" th:text="${l.label()}"
+                        th:selected="${l == form.level}">Learner</option>
+            </select>
+        </label>
+    </div>
+    <label class="field">Prompt <span class="hint">Markdown. The scenario, requirements and the task (80-8000 characters).</span>
+        <textarea name="prompt" rows="12" required minlength="80" maxlength="8000" th:text="${form.prompt}"></textarea>
+    </label>
+    <fieldset class="field">
+        <legend>Topics <span class="hint">1-6</span></legend>
+        <div class="checks">
+            <label th:each="t : ${allTags}" class="chip check">
+                <input type="checkbox" name="tags" th:value="${t.key}" th:checked="${form.tags.contains(t.key)}">
+                <span th:text="${t.value}">Caching</span>
+            </label>
+        </div>
+    </fieldset>
+
+    <div class="eyebrow" style="margin-top:.6rem">Rubric <span class="hint">what the AI grader checks the answer against</span></div>
+    <label class="field">Must-have points <span class="hint">3-12, one per line</span>
+        <textarea name="mustHave" rows="6" th:text="${form.mustHave}"
+                  placeholder="Fan-out on write vs read, with a reason&#10;Per-user rate limits on notifications"></textarea>
+    </label>
+    <label class="field">Trade-offs a strong answer discusses <span class="hint">1-10, one per line</span>
+        <textarea name="tradeoffs" rows="3" th:text="${form.tradeoffs}"></textarea>
+    </label>
+    <label class="field">Red flags <span class="hint">1-10, one per line: mistakes that should cost points</span>
+        <textarea name="redFlags" rows="3" th:text="${form.redFlags}"></textarea>
+    </label>
+    <label class="field">What this level is expected to cover <span class="hint">20-1000 characters</span>
+        <textarea name="expectations" rows="3" th:text="${form.expectations}"
+                  placeholder="Learner level: a correct basic design. Multi-region failover is NOT expected."></textarea>
+    </label>
+    <fieldset class="field">
+        <legend>Dimension weights <span class="hint">0-5: how much each dimension counts toward the overall score</span></legend>
+        <div class="weights">
+            <label th:each="d : ${dimensions}" class="weight">
+                <span th:text="${d.label()}">Requirements</span>
+                <input type="number" min="0" max="5" step="1" required
+                       th:name="'weights[' + ${d.key()} + ']'" th:value="${form.weights.get(d.key())}">
+            </label>
+        </div>
+    </fieldset>
+</th:block>
+</body>
+</html>

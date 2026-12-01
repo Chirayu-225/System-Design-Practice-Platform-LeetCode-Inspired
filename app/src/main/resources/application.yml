@@ -36,6 +36,15 @@ server:
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: 8080
   shutdown: graceful
+  servlet:
+    session:
+      timeout: 8h
+      tracking-modes: cookie   # never put the session id in URLs (;jsessionid=... showed up in links on the first request)
+      cookie:
+        http-only: true     # scripts can't read the session cookie
+        same-site: lax      # not sent on cross-site POSTs (CSRF tokens are the main defence; this is a second one)
+        # Set SESSION_COOKIE_SECURE=true when serving over HTTPS.
+        secure: ${SESSION_COOKIE_SECURE:false}
 
 grader:
   # GRADER_PORT comes from .env (same value run.cmd starts uvicorn on). GRADER_URL overrides the whole URL.
@@ -56,9 +65,17 @@ grader:
 
 scaleit:
   submissions:
-    per-client: 6       # submissions per window per client
+    per-client: 6       # submissions per window per user
     window: 1m
     max-backlog: 20     # refuse new submissions while this many jobs are queued or running
+  auth:
+    # Optional first admin (review queue, import, AI generator). Created on startup if missing.
+    admin-username: ${ADMIN_USERNAME:}
+    admin-password: ${ADMIN_PASSWORD:}
+    # Set REGISTRATION_OPEN=false to stop new sign-ups (existing users can still sign in).
+    registration-open: ${REGISTRATION_OPEN:true}
+    # TESTING ONLY. AUTH_ENABLED=false turns login off: every visitor is the built-in "dev" admin.
+    enabled: ${AUTH_ENABLED:true}
 
 # ---------------------------------------------------------------------------------------------
 # SLOs (service level objectives). What "working" means, as numbers you can check:

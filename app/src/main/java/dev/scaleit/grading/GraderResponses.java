@@ -52,6 +52,13 @@ public final class GraderResponses {
         }
     }
 
+    /** /draft-problem: a generated problem, still untrusted until it passes catalog.ProblemValidator. */
+    @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Draft(String title, String prompt, GradeRequest.WireRubric rubric, List<String> tags,
+                        String model, String promptVersion, Usage usage) {
+    }
+
     /** Error body: {"code", "message", "retryable", "retry_after_s"} — see contract/grading-contract.json. */
     @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
     @JsonIgnoreProperties(ignoreUnknown = true)

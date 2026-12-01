@@ -18,6 +18,8 @@
                 <div class="meta">
                     <th:block th:replace="~{fragments/layout :: category-tag(${problem.category})}"></th:block>
                     <th:block th:replace="~{fragments/layout :: level-tag(${problem.level})}"></th:block>
+                    <th:block th:each="t : ${problem.tags}"><th:block
+                            th:replace="~{fragments/layout :: topic-tag(${t}, ${tagLabels})}"></th:block></th:block>
                 </div>
             </div>
         </div>
@@ -64,7 +66,18 @@
 
             <!-- RIGHT: the workspace -->
             <section>
-                <form class="panel ticks workspace"
+                <div th:if="${currentUser == null}" class="panel ticks workspace signin-prompt">
+                    <div class="panel-body">
+                        <div class="eyebrow">Ready to answer?</div>
+                        <p>Sign in to write your design and get it reviewed. Your attempts and scores are private to your account.</p>
+                        <div class="hero-actions">
+                            <a class="btn btn-primary" th:href="@{/login(next=${'/problems/' + problem.slug})}">Sign in</a>
+                            <a class="btn btn-ghost" th:href="@{/register(next=${'/problems/' + problem.slug})}">Create account</a>
+                        </div>
+                    </div>
+                </div>
+
+                <form th:if="${currentUser != null}" class="panel ticks workspace"
                       th:attr="hx-post=@{/problems/{slug}/attempts(slug=${problem.slug})}"
                       hx-target="#result" hx-swap="innerHTML" hx-disabled-elt="find button[type=submit]">
                     <div class="panel-head">
