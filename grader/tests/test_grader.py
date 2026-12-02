@@ -87,6 +87,23 @@ def test_stub_improve(client):
     assert r.status_code == 200 and r.json()["kind"] == "FULL_REWRITE"
 
 
+def test_rewrite_prompt_asks_for_a_short_scannable_answer():
+    text = prompts.REWRITE_SYSTEM
+    assert "At most 250 words" in text
+    assert "4 or 5 short headings" in text
+    assert "No tables" in text and "no Mermaid" in text and "no code blocks" in text
+    assert "```mermaid" not in text and "900" not in text  # the old long-form instructions are gone
+
+
+def test_stub_rewrite_has_no_diagram_or_table(client):
+    content = client.post("/improve", json=IMPROVE, headers=HEADERS).json()["content"]
+    assert "mermaid" not in content and "|" not in content and len(content.split()) <= 250
+
+
+def test_prompt_version_is_v3():
+    assert prompts.PROMPT_VERSION == "v3-2026-12-02"
+
+
 def test_invalid_request_gets_contract_code(client):
     r = client.post("/grade", json={**REQUEST, "level": "GURU"}, headers=HEADERS)
     assert r.status_code == 422 and r.json()["code"] == "INVALID_REQUEST"

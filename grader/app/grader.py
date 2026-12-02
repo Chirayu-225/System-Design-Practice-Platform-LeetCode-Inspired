@@ -189,7 +189,7 @@ class StubGrader:
         await self._maybe_fail(deadline)
         return ImproveResponse(
             kind=improvement_kind(req.overall, self.settings.rewrite_below),
-            content="## [stub] Improved answer\n\n```mermaid\nflowchart LR\n  C[Client] --> A[API] --> D[(DB)]\n```",
+            content="## [stub] Improved answer\n\n- Keep the good parts of your design.\n- Add the missing pieces named in the gaps.",
             model="stub",
             prompt_version=prompts.PROMPT_VERSION,
             usage=Usage(),
