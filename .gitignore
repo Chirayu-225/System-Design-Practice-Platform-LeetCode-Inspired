@@ -15,3 +15,6 @@ grader/evals/results/
 
 # Secrets: every .env in any folder (only .env.example is committed)
 .env
+
+# Local assistant settings (not part of the repository)
+.claude/
