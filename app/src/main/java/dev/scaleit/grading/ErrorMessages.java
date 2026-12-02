@@ -13,14 +13,14 @@ public final class ErrorMessages {
     private static final String MISCONFIGURED = "Grading is misconfigured. Check the grader logs and the .env file.";
 
     private static final Map<String, String> MESSAGES = Map.ofEntries(
-            Map.entry("UPSTREAM_RATE_LIMITED", "The AI providers' free-tier limit was reached. Please resubmit in a few minutes."),
+            Map.entry("UPSTREAM_RATE_LIMITED", "The AI service's usage limit was reached. Please resubmit in a few minutes."),
             Map.entry("UPSTREAM_UNAVAILABLE", RETRY_LATER),
             Map.entry("GRADER_UNREACHABLE", RETRY_LATER),
             Map.entry("DEADLINE_EXCEEDED", "Grading took too long. Please resubmit."),
             Map.entry("INVALID_MODEL_OUTPUT", BAD_OUTPUT),
             Map.entry("INVALID_GRADE", BAD_OUTPUT),
             Map.entry("INVALID_RESPONSE", BAD_OUTPUT),
-            Map.entry("PROVIDER_CONFIG", "An AI provider rejected the API key or model name. Check GEMINI_/GROQ_ settings in .env."),
+            Map.entry("PROVIDER_CONFIG", "The AI service rejected the request. Check the API key settings in .env."),
             Map.entry("INVALID_TOKEN", MISCONFIGURED),
             Map.entry("CONTRACT_MISMATCH", MISCONFIGURED),
             Map.entry("INVALID_REQUEST", MISCONFIGURED),

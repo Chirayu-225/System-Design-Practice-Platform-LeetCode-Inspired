@@ -21,21 +21,4 @@ public class Formatters {
     public String dimensionLabel(String key) {
         return Dimension.labelFor(key);
     }
-
-    /**
-     * "groq/openai/gpt-oss-120b" -> "gpt-oss-120b (groq)". The grader stores provider/model; the
-     * learner needs to see which model graded them, because the same answer can score a point or more
-     * apart on different models (eval 2026-11-23).
-     */
-    public String modelLabel(String gradeModel) {
-        if (gradeModel == null || gradeModel.isBlank()) {
-            return "";
-        }
-        int first = gradeModel.indexOf('/');
-        int last = gradeModel.lastIndexOf('/');
-        if (first < 0) {
-            return gradeModel;
-        }
-        return gradeModel.substring(last + 1) + " (" + gradeModel.substring(0, first) + ")";
-    }
 }

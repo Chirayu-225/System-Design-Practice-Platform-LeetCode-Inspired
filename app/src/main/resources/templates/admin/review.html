@@ -39,7 +39,7 @@
                                 th:classappend="${problem.source.requiresDryRun()} ? 'todo' : 'optional'"
                                 th:text="${problem.source.requiresDryRun()} ? 'Dry run: required for ' + ${problem.source.label()} + ' problems' : 'Dry run: optional (recommended)'">Dry run</li>
                             <li th:if="${problem.dryRun != null}" th:classappend="${problem.dryRun.passed()} ? 'ok' : 'bad'"
-                                th:text="'Dry run ' + (${problem.dryRun.passed()} ? 'passed' : 'FAILED') + ': weak answer scored ' + ${problem.dryRun.weakScore()} + ' (needs < ' + ${problem.dryRun.passBelow()} + ') · ' + ${@fmt.modelLabel(problem.dryRun.model())}">Dry run passed</li>
+                                th:text="'Dry run ' + (${problem.dryRun.passed()} ? 'passed' : 'FAILED') + ': weak answer scored ' + ${problem.dryRun.weakScore()} + ' (needs < ' + ${problem.dryRun.passBelow()} + ')'">Dry run passed</li>
                         </ul>
                         <p class="small muted">The dry run grades a deliberately vague answer against this rubric.
                             A usable rubric scores it low; a high score means the rubric is too vague to grade fairly.</p>
