@@ -1,0 +1,288 @@
+[
+  {
+    "slug": "document-summarizer-app",
+    "title": "Long Document Summarizer",
+    "category": "AI_ENGINEERING",
+    "level": "LEARNER",
+    "tags": [
+      "llm-ops",
+      "caching"
+    ],
+    "prompt": "A legal-tech start-up wants a web app where users upload a PDF contract (5 to 300 pages) and get a one-page summary with the key dates, parties and obligations.\n\n**Requirements**\n- Documents are often longer than the model's context window\n- Each summary should cost no more than about 20 cents and finish within a minute or two\n- Users often re-upload the same contract or ask for a summary again\n- The summary must not invent clauses that are not in the document\n\n**Your task:** Design the pipeline from upload to summary. Cover text extraction, chunking, how you handle documents longer than the context window, cost control, caching, and how you reduce made-up content.",
+    "rubric": {
+      "mustHave": [
+        "Text extraction from PDFs, including a fallback for scanned pages (OCR), and cleaning of headers and footers",
+        "Chunking with a sensible size and overlap, and a map-reduce or hierarchical summarisation for long documents",
+        "A token and cost estimate per document, with limits per request and a cheaper model for the first pass",
+        "Caching by a hash of the document content (and prompt version) so repeats are free",
+        "Reducing hallucination: asking for quotes or page references, instructions to say when information is missing, and a simple check that quoted text appears in the source",
+        "Processing in the background with a progress indicator, and a user-visible error when extraction fails"
+      ],
+      "tradeoffs": [
+        "One huge prompt with a long-context model versus several smaller calls (cost, quality, latency)",
+        "Summarising each chunk independently (parallel, may lose cross-references) versus a rolling summary (sequential)",
+        "A more capable model (better accuracy, more cost) versus a cheaper one with verification"
+      ],
+      "redFlags": [
+        "Sending the whole document to the model with no limit, so large files fail or become very expensive",
+        "No source references, so users cannot check the summary",
+        "Storing uploaded confidential contracts with no thought for retention or privacy"
+      ],
+      "expectations": "Learner level: a clear end-to-end pipeline with chunking, a cost estimate, simple caching, and basic steps against invented content. Evaluation platforms and complex orchestration are not expected.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 4,
+        "data_model": 2,
+        "scalability": 2,
+        "tradeoffs": 3,
+        "reliability_security": 2
+      }
+    }
+  },
+  {
+    "slug": "semantic-search-product-reviews",
+    "title": "Semantic Search over Product Reviews",
+    "category": "AI_ENGINEERING",
+    "level": "LEARNER",
+    "tags": [
+      "vector-search",
+      "search"
+    ],
+    "prompt": "An online store has 8 million customer reviews. Shoppers want to type questions such as \"is this jacket warm enough for winter in Canada\" or \"does the strap break easily\" and see the most relevant reviews for a product, even when the exact words differ.\n\n**Requirements**\n- Results in under 500 ms; the product page already knows which product the shopper is viewing\n- New reviews should be searchable within an hour\n- Exact terms such as model numbers and brand names must still match well\n- The team has no machine learning researchers, so a hosted embedding model is fine\n\n**Your task:** Design the search feature. Explain embeddings, the index, how a query is answered, how keyword and vector search can be combined, and how you would judge whether the results are any good.",
+    "rubric": {
+      "mustHave": [
+        "Reviews converted to embeddings with a hosted embedding model, stored in a vector index (or a database extension) along with product ID and metadata",
+        "Query path: embed the query, filter by product, retrieve the nearest neighbours, and return the review text",
+        "An approximate nearest neighbour index such as HNSW, and a note on index size (8 million vectors at several hundred to a few thousand dimensions)",
+        "Hybrid search: combining keyword matching (for model numbers) with vector similarity, for example with a merged ranking",
+        "A pipeline for new reviews: a queue, batch embedding, and upserts into the index",
+        "A basic evaluation: a small set of labelled example queries and a measure such as recall at 10 or manual relevance checks"
+      ],
+      "tradeoffs": [
+        "A dedicated vector database versus a vector extension in the existing database",
+        "Smaller embedding dimensions (cheaper, faster, slightly less accurate) versus larger ones",
+        "Pure vector search (handles paraphrases) versus hybrid search (better for exact identifiers)"
+      ],
+      "redFlags": [
+        "Embedding the query but never filtering by product, so results come from unrelated items",
+        "No plan for new or deleted reviews",
+        "No way to tell whether the search quality is improving or getting worse"
+      ],
+      "expectations": "Learner level: a working design with embeddings, an index, a metadata filter, a hybrid approach and a simple quality check. Scaling to billions of vectors is not expected.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 2,
+        "tradeoffs": 3,
+        "reliability_security": 1
+      }
+    }
+  },
+  {
+    "slug": "meeting-notes-summarizer",
+    "title": "Meeting Notes Summarizer",
+    "category": "AI_ENGINEERING",
+    "level": "LEARNER",
+    "tags": [
+      "queues",
+      "llm-ops"
+    ],
+    "prompt": "A productivity app lets users upload a recording of a meeting (up to 2 hours) and returns a transcript, a short summary, and a list of action items with owners.\n\n**Requirements**\n- Several thousand uploads per day, with peaks right after typical meeting hours\n- The user should not wait on the page; they get a notification when the result is ready\n- The speech-to-text and language model providers sometimes fail or rate limit\n- A failed job must be retried, but the user should never be charged or notified twice for the same recording\n\n**Your task:** Design the asynchronous pipeline. Cover storage of the audio, the job queue, the processing stages, retries and failure handling, and how you keep the quality of the action items under control.",
+    "rubric": {
+      "mustHave": [
+        "Audio uploaded directly to object storage (for example through a pre-signed URL), with a job record created in a database",
+        "A queue with workers for each stage: transcription, summarisation, extraction of action items, notification",
+        "Retries with exponential backoff, a maximum attempt count, a dead-letter queue and clear job states (queued, running, failed, done)",
+        "Idempotency: a job ID or recording hash so retries do not double charge or send duplicate notifications",
+        "Handling of long transcripts through chunking, and structured output (JSON with a schema) validated before it is saved",
+        "Rate limit handling and concurrency limits per provider, and a way to see failures in monitoring"
+      ],
+      "tradeoffs": [
+        "One long pipeline function versus separate queued stages that can be retried independently",
+        "Real-time streaming transcription (fast feedback, more complexity) versus processing after upload",
+        "A stronger model for action items (better accuracy, more cost) versus a cheaper model for summaries"
+      ],
+      "redFlags": [
+        "Doing the whole job inside the upload request, so it times out for long meetings",
+        "Blind infinite retries on a provider error",
+        "No validation of the model's output before showing it"
+      ],
+      "expectations": "Learner level: a clear asynchronous design with a queue, retries, idempotency and output checks. Multi-region deployment and custom model hosting are not expected.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 4,
+        "data_model": 2,
+        "scalability": 3,
+        "tradeoffs": 3,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "text-to-sql-analytics-assistant",
+    "title": "Text-to-SQL Analytics Assistant",
+    "category": "AI_ENGINEERING",
+    "level": "EXPERIENCED",
+    "tags": [
+      "evals",
+      "rag",
+      "access-control"
+    ],
+    "prompt": "A company wants an assistant where business users ask questions in plain English (\"what was revenue per region last quarter?\") and get a table or chart. The data warehouse has 1,200 tables and 15,000 columns, with confusing names and several near-duplicate tables.\n\n**Requirements**\n- At least 85% of queries on a curated set of common questions must return the correct result\n- Users must only see data they are permitted to see; some columns hold sensitive personal data\n- A bad query must never overload the warehouse or modify data\n- When the assistant is unsure, it should ask a clarifying question instead of guessing\n\n**Your task:** Design the system. Cover schema retrieval, prompt construction, safe execution, access control, and how you measure and improve accuracy over time.",
+    "rubric": {
+      "mustHave": [
+        "Schema retrieval: embedding or indexing table and column descriptions, documentation and example queries, and passing only the relevant schema to the model",
+        "A semantic layer or curated views with business definitions (for example what 'revenue' means), instead of exposing raw tables",
+        "Validation before execution: parse the SQL, allow only SELECT, check table and column access, add row limits and timeouts, and a read-only database user",
+        "Access control enforced outside the model: queries run under the user's permissions or through row and column-level security",
+        "An evaluation set of question and expected result pairs, comparing execution results rather than SQL text, tracked per release",
+        "A feedback loop and a clarification step: logging failures, user corrections and thumbs, and adding verified queries as examples"
+      ],
+      "tradeoffs": [
+        "Letting the model see the full schema (simple, poor accuracy and high cost) versus retrieval plus a semantic layer (more work, better results)",
+        "Execution accuracy versus the cost of retries and repair loops",
+        "Running with the user's identity (safe, harder to cache) versus a shared service account with filtering in the application"
+      ],
+      "redFlags": [
+        "Executing model-generated SQL with a powerful account and no checks",
+        "Relying on the prompt alone to keep users away from restricted columns",
+        "Evaluating by comparing SQL strings, so equivalent queries count as failures"
+      ],
+      "expectations": "Experienced level: concrete retrieval and semantic-layer design, enforcement of safety and permissions outside the model, and a real evaluation method based on results.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 2,
+        "tradeoffs": 3,
+        "reliability_security": 5
+      }
+    }
+  },
+  {
+    "slug": "support-copilot-cited-answers",
+    "title": "Support Copilot with Cited Answers",
+    "category": "AI_ENGINEERING",
+    "level": "EXPERIENCED",
+    "tags": [
+      "rag",
+      "evals",
+      "llm-ops"
+    ],
+    "prompt": "A software company has 250,000 help articles, release notes and past ticket resolutions. Support agents handle 40,000 tickets a week and want a copilot that drafts a reply with links to the sources it used.\n\n**Requirements**\n- Every claim in a draft must be traceable to a retrieved source; if no good source exists, the copilot must say so and suggest escalation\n- Documentation changes daily; a draft must not use a retired article\n- Draft generation within 6 seconds; the agent always reviews before sending\n- Product leadership wants a measurable view of quality, not just anecdotes\n\n**Your task:** Design the retrieval-augmented system. Cover indexing and chunking, retrieval and reranking, prompting for citations, handling stale content, escalation, and how you evaluate and monitor quality.",
+    "rubric": {
+      "mustHave": [
+        "Ingestion and chunking that preserves structure (headings, version, product area) and metadata used for filtering",
+        "Hybrid retrieval (keyword and vector), a reranking step, and filters such as product version and article status",
+        "Prompt design that requires inline citations to retrieved chunks, with a refusal and escalation path when evidence is weak",
+        "Freshness: incremental re-indexing when articles change, removal of retired content, and index versioning",
+        "Evaluation: a labelled set measuring retrieval quality (recall at k) and answer quality (faithfulness to sources), plus agent feedback such as edits and rejections",
+        "Monitoring in production: citation validity checks, rate of escalations, latency, cost per draft, and drift alerts"
+      ],
+      "tradeoffs": [
+        "Retrieving more chunks (better recall, more tokens and noise) versus fewer chunks with a reranker",
+        "A single general model versus routing simple tickets to a cheaper model",
+        "Automated checks of faithfulness (fast, imperfect) versus human review samples (accurate, slow)"
+      ],
+      "redFlags": [
+        "Citations generated by the model with no check that they correspond to real retrieved text",
+        "No handling of outdated or conflicting articles",
+        "Measuring quality only by counting how many drafts agents send"
+      ],
+      "expectations": "Experienced level: a complete retrieval design with verifiable citations, a freshness strategy, a layered evaluation plan and operational monitoring.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 3,
+        "tradeoffs": 3,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "embedding-pipeline-index-refresh",
+    "title": "Embedding Pipeline and Vector Index Refresh",
+    "category": "AI_ENGINEERING",
+    "level": "EXPERIENCED",
+    "tags": [
+      "vector-search",
+      "queues",
+      "observability"
+    ],
+    "prompt": "Your company runs semantic search over 60 million documents stored in several systems (a wiki, a ticket system and a file store). Documents change constantly, about 300,000 edits a day, and the team plans to upgrade the embedding model twice a year.\n\n**Requirements**\n- A change in a source system should be reflected in search within 15 minutes\n- Deleted or permission-restricted documents must disappear from results quickly\n- Switching to a new embedding model must not cause an outage or mixed-quality results\n- The embedding API has rate limits and costs money; re-embedding unchanged content is waste\n\n**Your task:** Design the embedding and indexing pipeline. Cover change detection, chunking, queues and rate limits, handling deletes and permissions, versioned indexes for model upgrades, and how you detect drift or quality problems.",
+    "rubric": {
+      "mustHave": [
+        "Change detection through webhooks, change feeds or periodic scans, with a content hash so unchanged chunks are not re-embedded",
+        "A queue-based pipeline with batching, backoff on rate limits, concurrency limits and a dead-letter queue",
+        "Idempotent upserts keyed by document and chunk ID, plus handling of deletes and permission changes (tombstones or metadata filters)",
+        "Versioned indexes: build a new index with the new model in the background, compare quality, then switch traffic with a rollback option",
+        "Never mix vectors from different models in the same index, and store the model version with every vector",
+        "Observability: lag between source change and searchability, queue depth, failure rates, embedding cost, and sampled search quality checks",
+        "Capacity estimate: 60 million documents times several chunks each, and the storage and cost of a full re-embed"
+      ],
+      "tradeoffs": [
+        "Re-embedding everything on a model change (clean, expensive) versus gradual migration with dual indexes",
+        "Small chunks (precise matches, more vectors) versus large chunks (fewer vectors, more diluted meaning)",
+        "Immediate deletion (safe) versus batched cleanup (cheaper)"
+      ],
+      "redFlags": [
+        "Updating vectors in place with a new model while the old queries still run against them",
+        "No content hash, so every edit and every re-sync re-embeds everything",
+        "Relying on nightly cleanup to remove restricted documents"
+      ],
+      "expectations": "Experienced level: a reliable incremental pipeline, safe handling of deletes and permissions, a versioned upgrade path, and concrete freshness and quality monitoring.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 3,
+        "tradeoffs": 3,
+        "reliability_security": 3
+      }
+    }
+  },
+  {
+    "slug": "llm-caching-cost-control",
+    "title": "LLM Response Caching and Cost Control",
+    "category": "AI_ENGINEERING",
+    "level": "EXPERIENCED",
+    "tags": [
+      "caching",
+      "llm-ops",
+      "rate-limiting"
+    ],
+    "prompt": "A company's internal AI platform serves 40 product teams through one gateway to several language model providers. Spend has grown to $400,000 a month, and a few teams account for most of it. Many requests are repeated or very similar, and some come from buggy loops.\n\n**Requirements**\n- Cut monthly cost by at least 30% without noticeably reducing answer quality\n- Each team has a monthly budget and must be warned, then throttled, before overspending\n- A provider outage or rate limit must not take down teams that depend on it\n- Cached answers must never leak one team's or user's data to another\n\n**Your task:** Design the gateway's cost controls. Cover exact and semantic caching, model routing, budgets and quotas, retries and fallbacks, and how you measure the savings and any quality loss.",
+    "rubric": {
+      "mustHave": [
+        "Exact-match cache keyed by a hash of model, prompt, parameters and tenant, with TTLs and invalidation on prompt or model changes",
+        "Semantic cache (embedding similarity with a threshold) with its risks: wrong answers for near-identical but different questions, and when to disable it",
+        "Cache isolation: keys scoped by tenant and permissions, no caching of personalised or sensitive responses",
+        "Model routing: simpler requests to cheaper models, using rules or a classifier, with a quality check",
+        "Budgets and limits: per team token and spend quotas, alerts at thresholds, rate limits, request size caps and loop detection",
+        "Resilience: timeouts, retries with backoff, a fallback provider or model, and circuit breakers",
+        "Measurement: cache hit rate, cost per team, savings versus a baseline, and an evaluation set to catch quality regressions"
+      ],
+      "tradeoffs": [
+        "A high semantic cache threshold (safe, few hits) versus a low one (more savings, wrong answers)",
+        "Routing to cheaper models (savings) versus consistency and debuggability",
+        "Hard budget cut-offs (control) versus soft limits with alerts (less disruption)"
+      ],
+      "redFlags": [
+        "A shared cache not scoped by tenant, which can leak data between teams",
+        "Semantic caching enabled for all traffic with no evaluation",
+        "Retrying aggressively on rate limit errors and making the outage worse"
+      ],
+      "expectations": "Experienced level: layered caching with safe isolation, budget enforcement, resilient routing, and measured savings with a quality guard.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 2,
+        "scalability": 3,
+        "tradeoffs": 4,
+        "reliability_security": 4
+      }
+    }
+  }
+]

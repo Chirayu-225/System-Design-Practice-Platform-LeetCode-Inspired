@@ -27,3 +27,6 @@ scaleit:
   submissions:
     per-client: 1000
     max-backlog: 1000
+  # The seed loader runs on startup in production; the tests call SeedLoader.load() themselves.
+  seed:
+    enabled: false

@@ -111,6 +111,41 @@ public class ProblemReviewService {
         return create(null, content, ProblemSource.USER, userId, ProblemStatus.IN_REVIEW);
     }
 
+    /**
+     * Startup seed (see SeedLoader): the problem goes live at once, with source SEED, no author and no dry
+     * run, because the files ship with the app and were reviewed in the repository. It still goes through
+     * the same validation gate as every other way in. A slug that already exists is left untouched.
+     *
+     * @return true if the problem was created, false if its slug was already there
+     * @throws InvalidProblemException if the item is invalid
+     */
+    public boolean seed(PortableProblem item) {
+        if (item == null) {
+            throw new InvalidProblemException(List.of("Empty item"));
+        }
+        String slug = item.slug() == null ? "" : item.slug().strip();
+        if (!Slugs.isValid(slug)) {
+            throw new InvalidProblemException(List.of("A seed problem needs a valid slug (now '" + slug + "')"));
+        }
+        ProblemContent content = item.content();
+        requireValid(content);
+        Boolean created = tx.execute(status -> {
+            if (problems.existsBySlug(slug)) {
+                return false;
+            }
+            Problem p = new Problem(slug, content, ProblemSource.SEED, null, ProblemStatus.DRAFT);
+            p.publish();
+            try {
+                problems.saveAndFlush(p);
+            } catch (DataIntegrityViolationException e) {
+                status.setRollbackOnly(); // another instance seeded it at the same moment
+                return false;
+            }
+            return true;
+        });
+        return Boolean.TRUE.equals(created);
+    }
+
     private Problem create(String requestedSlug, ProblemContent content, ProblemSource source, Long authorId,
                            ProblemStatus initial) {
         requireValid(content);

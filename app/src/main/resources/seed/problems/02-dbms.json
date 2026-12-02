@@ -1,0 +1,571 @@
+[
+  {
+    "slug": "hospital-appointment-schema",
+    "title": "Hospital Appointment Scheduling Schema",
+    "category": "DBMS",
+    "level": "LEARNER",
+    "tags": [
+      "schema-design",
+      "indexing"
+    ],
+    "prompt": "A small hospital wants to replace its paper diary with a database for booking appointments.\n\n**Requirements**\n- Doctors have a department and fixed working hours; each appointment slot is 20 minutes\n- Patients can book, cancel and reschedule appointments\n- A doctor can never be booked twice for the same slot\n- Reception needs to see a doctor's free slots for a given day, and a patient's upcoming appointments\n\n**Your task:** Design the relational schema (tables, keys, constraints). Explain how the database itself prevents double booking, and which indexes you would add for the two reception queries.",
+    "rubric": {
+      "mustHave": [
+        "Separate tables for doctors, patients, departments and appointments, with primary and foreign keys",
+        "A unique constraint on (doctor, slot start time) so double booking is rejected by the database",
+        "A status column for appointments (booked, cancelled, completed) and how cancelled slots become free again",
+        "Indexes for the queries: appointments by doctor and date, and by patient and date",
+        "A way to represent working hours or slots, and a sensible approach to finding free slots"
+      ],
+      "tradeoffs": [
+        "Pre-generating slot rows versus computing free slots from working hours",
+        "Soft cancel (status change) versus deleting the appointment row"
+      ],
+      "redFlags": [
+        "Checking for double booking only in application code with no database constraint",
+        "One flat table holding patient, doctor and appointment data together",
+        "No primary keys or foreign keys"
+      ],
+      "expectations": "Learner level: a correct normalised schema, a database-level constraint against double booking, and sensible indexes. Scaling and replication are not expected.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 2,
+        "data_model": 5,
+        "scalability": 1,
+        "tradeoffs": 2,
+        "reliability_security": 1
+      }
+    }
+  },
+  {
+    "slug": "course-registration-schema",
+    "title": "University Course Registration Schema",
+    "category": "DBMS",
+    "level": "LEARNER",
+    "tags": [
+      "schema-design",
+      "transactions"
+    ],
+    "prompt": "A university lets 20,000 students register for courses online. Registration for popular courses opens at 9:00 and fills in minutes.\n\n**Requirements**\n- Each course section has a seat limit; extra students join a waitlist in order\n- Some courses have prerequisites that a student must have completed\n- A student cannot be enrolled in two sections that overlap in time\n- Dropping a course gives the seat to the first student on the waitlist\n\n**Your task:** Design the schema and explain how a registration is processed as a transaction so that two students cannot take the last seat at the same time.",
+    "rubric": {
+      "mustHave": [
+        "Tables for students, courses, sections, enrollments and waitlist entries, with keys and foreign keys",
+        "A prerequisite table (course to required course) and a query that checks it",
+        "Registration as a single transaction that checks capacity and inserts the enrollment",
+        "A concurrency control method for the last seat: row lock (SELECT FOR UPDATE), a conditional update on a seat counter, or a serialisable transaction",
+        "Waitlist ordered by a position or timestamp, promoted inside the same transaction as the drop"
+      ],
+      "tradeoffs": [
+        "A stored seat counter (fast, must be kept in sync) versus counting enrollment rows (always correct, slower)",
+        "Locking a section row (simple, serialises registrations) versus optimistic retries"
+      ],
+      "redFlags": [
+        "Read the seat count, then insert, with no lock or conditional write",
+        "Storing the waitlist as a comma-separated column",
+        "Ignoring the time-overlap rule"
+      ],
+      "expectations": "Learner level: a clear schema and a correct explanation of why check-then-insert races, with one valid fix. Distributed designs are not expected.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 2,
+        "data_model": 4,
+        "scalability": 2,
+        "tradeoffs": 3,
+        "reliability_security": 2
+      }
+    }
+  },
+  {
+    "slug": "bank-account-transfers",
+    "title": "Bank Account Transfers and Isolation Levels",
+    "category": "DBMS",
+    "level": "LEARNER",
+    "tags": [
+      "transactions",
+      "consistency"
+    ],
+    "prompt": "A small bank stores account balances in a single PostgreSQL database. The app runs a transfer by reading both balances, checking the sender has enough money, then updating both rows.\n\nDuring testing, two simultaneous transfers from the same account both succeeded and the account ended with the wrong balance. Another test showed a transfer that failed halfway and left money missing.\n\n**Your task:** Explain what went wrong in each case, and design the schema and transaction that fix it. Cover atomicity, the lost update problem, isolation levels, and how you would stop a customer from being charged twice if the client retries.",
+    "rubric": {
+      "mustHave": [
+        "Both updates happen in one transaction, so either both apply or neither does (atomicity), with a rollback on failure",
+        "Explanation of the lost update or write-skew race when two transactions read the same balance",
+        "A fix: conditional update (balance = balance - x WHERE balance >= x), SELECT FOR UPDATE, or a stricter isolation level",
+        "A fixed locking order (for example by account ID) to avoid deadlocks between opposite transfers",
+        "An idempotency key stored with a unique constraint so a retried request is applied once",
+        "A transactions or ledger table recording each transfer, and a non-negative balance constraint"
+      ],
+      "tradeoffs": [
+        "READ COMMITTED with explicit locks versus SERIALIZABLE with retries on serialisation failures",
+        "Storing a balance column versus deriving the balance from ledger entries"
+      ],
+      "redFlags": [
+        "Doing the two updates as separate, uncommitted statements",
+        "Trusting a check in application memory instead of the database",
+        "Using floating point numbers for money"
+      ],
+      "expectations": "Learner level: a precise explanation of both bugs, one correct concurrency fix, and the use of a transaction and an idempotency key. Cross-database transactions are not expected.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 2,
+        "data_model": 4,
+        "scalability": 2,
+        "tradeoffs": 4,
+        "reliability_security": 3
+      }
+    }
+  },
+  {
+    "slug": "iot-sensor-timeseries-storage",
+    "title": "IoT Sensor Time-Series Storage",
+    "category": "DBMS",
+    "level": "EXPERIENCED",
+    "tags": [
+      "storage",
+      "indexing",
+      "sharding"
+    ],
+    "prompt": "A utility company installs 2 million smart meters. Each meter reports its reading every minute, and the data must be queryable by customers and analysts.\n\n**Requirements**\n- About 33,000 writes per second sustained, around 2.9 billion readings per day\n- Customer dashboard: one meter's readings for a day, week or year, returned in under a second\n- Analysts run aggregates (for example average load per region per hour over a month)\n- Keep full resolution for 30 days, hourly rollups for 2 years, then archive\n\n**Your task:** Design the storage model, partitioning, indexing, retention and downsampling. Compare a plain relational table with a purpose-built time-series approach and justify your choice.",
+    "rubric": {
+      "mustHave": [
+        "A write path using append-friendly batching, and why single-row inserts will not sustain 33,000 writes per second",
+        "Time-based partitioning (daily or weekly) combined with a meter or tenant key, with the effect on queries explained",
+        "An index or clustering strategy for the meter-and-time query, and why a global index on time alone is not enough",
+        "Retention and downsampling jobs: rollup tables for hourly data, drop or archive old partitions instead of running DELETE",
+        "Compression or columnar storage, and a capacity estimate (roughly 2.9 billion rows per day)",
+        "Handling late and duplicate readings, with a unique key on meter and timestamp"
+      ],
+      "tradeoffs": [
+        "PostgreSQL with partitioning (familiar) versus a dedicated time-series database (higher ingest, less flexibility)",
+        "Pre-computed rollups (fast queries, extra storage and complexity) versus scanning raw data",
+        "Sharding by meter (even load) versus by time (hot latest shard)"
+      ],
+      "redFlags": [
+        "One unpartitioned table with row-by-row deletes for retention",
+        "No estimate of daily volume",
+        "Sharding purely by time so all writes go to one node"
+      ],
+      "expectations": "Experienced level: concrete partitioning and indexing choices tied to the access patterns, a working retention and rollup plan, and a realistic capacity estimate.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 3,
+        "data_model": 5,
+        "scalability": 4,
+        "tradeoffs": 3,
+        "reliability_security": 2
+      }
+    }
+  },
+  {
+    "slug": "multi-tenant-saas-schema",
+    "title": "Multi-Tenant SaaS Database Design",
+    "category": "DBMS",
+    "level": "EXPERIENCED",
+    "tags": [
+      "schema-design",
+      "sharding",
+      "access-control"
+    ],
+    "prompt": "You are building a project management SaaS that will serve 20,000 customer organisations (tenants), from 5-person teams to a few enterprises with 50,000 users.\n\n**Requirements**\n- A tenant must never see another tenant's data, even if a developer forgets a filter\n- One heavy tenant must not slow down everyone else\n- Some enterprise customers will ask for their data to be in a specific region, or exportable and deletable on request\n- Schema migrations must be safe to roll out across all tenants\n\n**Your task:** Compare shared schema, schema per tenant and database per tenant. Choose an approach (or a hybrid), then design isolation, indexing, tenant routing, migrations and the plan for noisy neighbours.",
+    "rubric": {
+      "mustHave": [
+        "A clear comparison of the three isolation models with cost, operational and isolation trade-offs",
+        "A tenant_id on every row with composite indexes starting with tenant_id, if a shared schema is used",
+        "Enforced isolation: row-level security or a data access layer that always applies the tenant, plus tests for leaks",
+        "A tenant routing layer (a directory service mapping tenant to database or shard) that lets large tenants move",
+        "Noisy neighbour controls: per-tenant rate limits, query timeouts, resource quotas and connection pool limits",
+        "Migration strategy across many tenants and a tenant export, deletion and backup process"
+      ],
+      "tradeoffs": [
+        "Shared schema (cheapest, hardest isolation) versus database per tenant (strong isolation, high operational cost)",
+        "A hybrid with small tenants pooled and large ones isolated, and the cost of moving a tenant between the two",
+        "Row-level security (safer) versus application-level filtering (faster to build, easier to get wrong)"
+      ],
+      "redFlags": [
+        "Relying on every query remembering a WHERE tenant_id clause with no safety net",
+        "Unique indexes that are not scoped by tenant",
+        "No plan for the largest tenant or for migrations"
+      ],
+      "expectations": "Experienced level: a justified choice with concrete isolation mechanisms, routing and migration plans, and specific protection against cross-tenant leaks and noisy neighbours.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 3,
+        "data_model": 4,
+        "scalability": 3,
+        "tradeoffs": 4,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "audit-trail-history-tracking",
+    "title": "Audit Trail and Row History Tracking",
+    "category": "DBMS",
+    "level": "EXPERIENCED",
+    "tags": [
+      "schema-design",
+      "storage",
+      "access-control"
+    ],
+    "prompt": "A healthcare billing system stores invoices, insurance claims and patient contact details. Regulators require that you can show who changed what and when, and reconstruct what a record looked like on any past date.\n\n**Requirements**\n- Capture every insert, update and delete, including changes made by scripts and direct database sessions\n- The history must be tamper-evident: an administrator must not be able to quietly edit it\n- Answer \"what did invoice 4711 look like on 3 March?\" in under a second\n- The main tables handle 1,000 writes per second and must not slow down noticeably\n\n**Your task:** Design the history model and how it is populated. Compare triggers, application-level logging, change data capture and temporal tables. Cover retention, privacy deletion requests and how you make the trail tamper-evident.",
+    "rubric": {
+      "mustHave": [
+        "A history design: a separate append-only history table or a temporal table with valid-from and valid-to columns",
+        "Capture mechanism that also catches non-application writes (triggers or log-based change data capture), with the actor and reason recorded",
+        "A point-in-time query pattern and the index that supports it (record ID and time range)",
+        "Tamper evidence: restricted permissions, hash chaining of entries, or shipping to write-once storage",
+        "Soft deletes versus tombstone records, so deletions are visible in the history",
+        "Handling of privacy rules: personal data in history, retention periods and legal holds"
+      ],
+      "tradeoffs": [
+        "Triggers (complete, add write cost) versus CDC from the write-ahead log (low impact, more infrastructure)",
+        "Storing full row snapshots (simple to query, large) versus storing diffs (compact, harder to reconstruct)",
+        "Keeping history in the same database versus a separate store"
+      ],
+      "redFlags": [
+        "Logging only from the application, so scripts and admin sessions are missed",
+        "A history table that administrators can update or delete",
+        "No answer for how a past state is reconstructed efficiently"
+      ],
+      "expectations": "Experienced level: a complete capture approach, an efficient point-in-time query, concrete tamper-evidence measures, and a realistic view of write overhead and privacy obligations.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 3,
+        "data_model": 5,
+        "scalability": 2,
+        "tradeoffs": 4,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "zero-downtime-table-migration",
+    "title": "Zero-Downtime Migration of a 2 TB Table",
+    "category": "DBMS",
+    "level": "EXPERIENCED",
+    "tags": [
+      "schema-design",
+      "replication"
+    ],
+    "prompt": "Your orders table has 4 billion rows (about 2 TB) in a PostgreSQL primary with two read replicas, and it serves 3,000 queries per second all day. You must change the customer_id column from an integer to a bigint and add a new status column with a default.\n\n**Requirements**\n- No downtime and no write blocking longer than a second or two\n- The change must be reversible if something goes wrong halfway\n- Application code and the schema are deployed by different teams on different days\n- Replication lag on the read replicas must stay under 30 seconds throughout\n\n**Your task:** Plan the migration step by step. Explain why a plain ALTER TABLE is dangerous, how you backfill the data safely, how you switch over, and how you roll back.",
+    "rubric": {
+      "mustHave": [
+        "Why a naive ALTER TABLE takes a long lock or rewrites the whole table, and what that does to the application",
+        "The expand and contract pattern: add the new column, write to both, backfill, switch reads, then remove the old column",
+        "Backfill in small batches with throttling, and monitoring of replication lag and lock waits",
+        "Application compatibility across versions during the rollout (code that works with both schemas)",
+        "Verification before cut-over: row counts, checksums or comparison queries on the old and new columns",
+        "A rollback plan at each step, and creating indexes concurrently",
+        "Alternatives such as online schema change tools or logical replication into a new table"
+      ],
+      "tradeoffs": [
+        "In-place expand and contract (less storage, longer timeline) versus building a shadow table and swapping (clean, needs double writes)",
+        "Large backfill batches (faster) versus small ones (lower lag and lock risk)",
+        "Setting a lock timeout and retrying versus waiting for a quiet window"
+      ],
+      "redFlags": [
+        "Running the ALTER during peak hours and hoping it is fast",
+        "Dropping the old column in the same release that stops using it",
+        "No monitoring of replication lag during the backfill"
+      ],
+      "expectations": "Experienced level: a safe, ordered plan with batching, verification, application compatibility and rollback at each stage, and a clear explanation of the locking risks.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 3,
+        "data_model": 4,
+        "scalability": 3,
+        "tradeoffs": 4,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "faceted-product-search-store",
+    "title": "Faceted Product Search with Filters and Counts",
+    "category": "DBMS",
+    "level": "EXPERIENCED",
+    "tags": [
+      "search",
+      "indexing",
+      "schema-design"
+    ],
+    "prompt": "An online marketplace lists 30 million products. The search page needs a text box, filters (brand, price range, colour, size, rating) and, next to each filter value, the number of matching products (for example \"Nike (1,240)\").\n\n**Requirements**\n- 1,500 searches per second at peak; results and facet counts in under 300 ms at p95\n- Products change often: price and stock updates arrive at around 2,000 per second\n- Facet counts may be slightly stale, but a search must never show a product as available when it is not for more than a minute\n- Product attributes vary a lot by category (shoes have sizes, laptops have RAM)\n\n**Your task:** Decide what lives in the primary database and what lives in a search index. Design the product schema, the index, and the pipeline that keeps them in sync. Explain how facet counts are computed and why SQL queries with LIKE and GROUP BY will not scale.",
+    "rubric": {
+      "mustHave": [
+        "The primary database as the source of truth and a dedicated search engine (inverted index) for queries",
+        "A flexible attribute model for varying categories (JSON attributes, an EAV table or per-category fields) and its trade-offs",
+        "A sync pipeline from the database to the index (change data capture or an outbox with a queue), with retries and a re-index path",
+        "How facet counts are computed (aggregations in the engine) and the cost of many facets and high-cardinality fields",
+        "Handling frequently changing fields such as price and stock without re-indexing whole documents",
+        "Index sharding, replicas and relevance versus filter performance"
+      ],
+      "tradeoffs": [
+        "A search engine (fast, extra system, eventual consistency) versus PostgreSQL full-text search with GIN indexes (simpler, limited at this scale)",
+        "Exact facet counts (expensive) versus approximate or cached counts",
+        "Indexing availability in the search engine versus checking it live against the database"
+      ],
+      "redFlags": [
+        "Running LIKE '%term%' queries against the primary table",
+        "Writing to the database and the search index independently with no repair path",
+        "Ignoring varying attributes across categories"
+      ],
+      "expectations": "Experienced level: a sensible split of responsibilities, a reliable sync design, an understanding of how facets are computed, and an honest view of staleness.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 4,
+        "scalability": 4,
+        "tradeoffs": 3,
+        "reliability_security": 2
+      }
+    }
+  },
+  {
+    "slug": "subscription-billing-invoicing",
+    "title": "Subscription Billing and Invoicing",
+    "category": "DBMS",
+    "level": "EXPERIENCED",
+    "tags": [
+      "payments",
+      "idempotency",
+      "transactions",
+      "schema-design"
+    ],
+    "prompt": "A SaaS company has 400,000 subscribers on monthly or yearly plans. Customers can upgrade or downgrade mid-cycle, add extra seats, apply coupons and pause subscriptions.\n\n**Requirements**\n- Generate invoices on each renewal date; about 1 million invoices run in a 2-hour window at month start\n- Mid-cycle changes are prorated; the result must be explainable line by line\n- Invoices, once issued, can never change; corrections happen through credit notes\n- Payment attempts can fail and must be retried safely, without ever charging a customer twice\n\n**Your task:** Design the schema and the billing run. Cover plans, subscriptions, invoices and line items, proration, immutable invoices, payment retries, and how you make the monthly run restartable.",
+    "rubric": {
+      "mustHave": [
+        "Tables for plans or prices, subscriptions, invoices, invoice line items, payments and credit notes, with keys and constraints",
+        "Money stored as integer minor units with an explicit currency, and tax handled as separate lines",
+        "Proration lines computed from dates and recorded as explicit line items, so the total is explainable",
+        "Immutable invoices: once finalised they are never updated; changes are made through credit notes or adjustments",
+        "Idempotency keys for charge requests and a payment attempts table, so retries cannot double-charge",
+        "A restartable billing run: work divided into batches, each subscription billed once per period (unique constraint on subscription and period), with a transactional outbox for events"
+      ],
+      "tradeoffs": [
+        "Charging at invoice finalisation versus at a later time, and the effect on failed-payment handling",
+        "Computing proration at change time versus at the next renewal",
+        "A single large billing transaction versus per-subscription transactions"
+      ],
+      "redFlags": [
+        "Floating point money and a single mutable total column",
+        "Updating issued invoices in place",
+        "Calling the payment provider with no idempotency key or recorded attempt"
+      ],
+      "expectations": "Experienced level: a coherent schema with immutability, clear proration records, safe payment retries, and a billing run that can restart without double billing.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 3,
+        "data_model": 5,
+        "scalability": 3,
+        "tradeoffs": 3,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "sharding-social-graph",
+    "title": "Sharding a Social Graph",
+    "category": "DBMS",
+    "level": "SENIOR",
+    "tags": [
+      "sharding",
+      "replication",
+      "storage"
+    ],
+    "prompt": "A social app has 300 million users and 40 billion follow edges. The graph is stored in a relational database that has hit the limits of a single primary. Hot queries include: who does user X follow, who follows X, mutual followers, and friends of friends.\n\n**Requirements**\n- 400,000 reads per second and 20,000 edge writes per second at peak\n- \"Followers of X\" for a celebrity with 80 million followers must be paginated and must not take down a shard\n- Friends-of-friends queries (two hops) in under 200 ms for typical users\n- Resharding must be possible without a long outage\n\n**Your task:** Design the sharding scheme, the edge storage, caching and replication. Explain your shard key choice, how you handle celebrity hot spots and cross-shard queries, and how you add shards later.",
+    "rubric": {
+      "mustHave": [
+        "Shard key choice for edges, with the trade-off between sharding by follower and by followed user, and likely duplicate storage of each edge in both directions",
+        "Edge tables and indexes optimised for paginated adjacency list reads",
+        "Hot key handling for celebrities: splitting large adjacency lists, caching, and read replicas",
+        "Two-hop queries with scatter and gather limits, precomputed or cached results, and approximate or capped answers for huge accounts",
+        "Resharding using consistent hashing or a directory with virtual shards, with a live migration and double-write approach",
+        "Replication and failure handling, and eventual consistency between the two copies of an edge"
+      ],
+      "tradeoffs": [
+        "Keeping each edge twice (fast reads in both directions, harder consistency) versus once (simpler, expensive scatter-gather)",
+        "A native graph database versus sharded relational or wide-column storage",
+        "Precomputing mutual followers (fast, large) versus computing on demand"
+      ],
+      "redFlags": [
+        "Sharding by user ID with no thought for celebrity skew",
+        "Unbounded two-hop queries across all shards",
+        "A resharding plan that needs downtime"
+      ],
+      "expectations": "Senior level: an explicit shard key argument, a plan for skew and cross-shard queries, a live resharding strategy, and clear statements about consistency.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 3,
+        "data_model": 4,
+        "scalability": 5,
+        "tradeoffs": 4,
+        "reliability_security": 3
+      }
+    }
+  },
+  {
+    "slug": "active-active-conflict-resolution",
+    "title": "Active-Active Replication with Conflict Resolution",
+    "category": "DBMS",
+    "level": "SENIOR",
+    "tags": [
+      "multi-region",
+      "replication",
+      "consistency"
+    ],
+    "prompt": "A collaborative note-taking product wants users in Europe, the US and Asia to read and write to their nearest region with local latency, and survive the loss of a whole region. Each region accepts writes, and regions replicate to each other asynchronously, typically within 1 second.\n\n**Requirements**\n- Writes to the same record in two regions at the same time must converge to the same result everywhere\n- No acknowledged write may be silently lost without the user being able to learn about it\n- Some data (user profile, notes) can tolerate merging; other data (a purchased seat, a unique username) cannot\n- A region that was offline for an hour must catch up safely\n\n**Your task:** Design the replication and conflict handling. Compare last-write-wins, version vectors, and CRDTs, and decide which data uses which. Explain how you detect conflicts, keep clocks sane, and handle data that needs a single owner.",
+    "rubric": {
+      "mustHave": [
+        "Why concurrent writes happen in active-active, and how conflicts are detected (version vectors or per-record causal metadata)",
+        "A comparison: last-write-wins loses updates and depends on clocks; CRDTs or merge functions converge for suitable data types",
+        "Per-data-type strategy: mergeable documents versus uniqueness or inventory data routed to a home region or a consensus-based path",
+        "Clock handling: hybrid logical clocks or vector clocks instead of trusting wall clocks",
+        "Catch-up and anti-entropy: replication log positions, resync after an outage, and idempotent application of changes",
+        "User-visible handling of unresolved conflicts, and monitoring of replication lag and divergence"
+      ],
+      "tradeoffs": [
+        "Last-write-wins (simple, data loss) versus CRDTs (no loss for supported types, more complexity and metadata)",
+        "Single home region per record (strong rules, higher latency for remote users) versus fully multi-writer",
+        "Synchronous cross-region commits (consistent, slow) versus asynchronous replication (fast, conflict risk)"
+      ],
+      "redFlags": [
+        "Using wall-clock timestamps from different machines to decide a winner with no discussion of skew",
+        "Treating unique constraints as if they hold across regions without coordination",
+        "No explanation of how a recovered region catches up"
+      ],
+      "expectations": "Senior level: an accurate treatment of causality and conflict detection, different strategies for different data, explicit limits (what cannot be merged), and an operational plan for lag and recovery.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 3,
+        "tradeoffs": 5,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "event-sourced-orders-cqrs",
+    "title": "Event-Sourced Orders with CQRS Read Models",
+    "category": "DBMS",
+    "level": "SENIOR",
+    "tags": [
+      "consistency",
+      "queues",
+      "schema-design"
+    ],
+    "prompt": "An order management system is being rebuilt using event sourcing: instead of updating an orders table, it stores a sequence of events (OrderPlaced, ItemAdded, PaymentCaptured, Shipped, Cancelled). Several read models (customer order history, warehouse picking lists, finance reports) are built from those events.\n\n**Requirements**\n- 5,000 events per second; an order may have hundreds of events over months\n- Commands must be validated against the current order state, with no two conflicting commands both succeeding\n- Read models must be rebuildable from scratch, and new read models can be added later\n- Event definitions will change over the years while old events must remain readable\n\n**Your task:** Design the event store, concurrency control, snapshots, projections and schema evolution. Explain how read models stay consistent with the store, and what users see when they lag behind.",
+    "rubric": {
+      "mustHave": [
+        "An append-only event store keyed by aggregate ID and sequence number, with a unique constraint that enforces optimistic concurrency",
+        "Command handling: load events (or a snapshot plus later events), decide, append with the expected version, and retry or reject on conflict",
+        "Snapshots for long-lived aggregates, and how often to take them",
+        "Projections driven by an ordered feed (log or outbox), idempotent handlers, and checkpoints to resume and rebuild",
+        "Handling read-after-write lag: returning the written version, polling, or querying the event store for the user's own changes",
+        "Event schema evolution: versioned events and upcasters, never editing stored events",
+        "Privacy deletion in an immutable log (for example encrypting personal data with per-user keys and deleting the key)"
+      ],
+      "tradeoffs": [
+        "Event sourcing (full history, replay) versus a conventional table with an audit log (simpler)",
+        "Synchronous projections (consistent, couples systems) versus asynchronous ones (decoupled, eventual consistency)",
+        "Rebuilding projections from the start versus snapshotting projection state"
+      ],
+      "redFlags": [
+        "Projections that are not idempotent, so replays corrupt them",
+        "Editing historical events to fix schema changes",
+        "No concurrency control on the aggregate, so two commands can both succeed"
+      ],
+      "expectations": "Senior level: a sound store and concurrency design, replayable and idempotent projections, a pragmatic approach to lag and schema evolution, and awareness of the downsides of event sourcing.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 4,
+        "scalability": 3,
+        "tradeoffs": 4,
+        "reliability_security": 3
+      }
+    }
+  },
+  {
+    "slug": "cdc-to-data-warehouse",
+    "title": "Change Data Capture into a Data Warehouse",
+    "category": "DBMS",
+    "level": "SENIOR",
+    "tags": [
+      "replication",
+      "queues",
+      "storage"
+    ],
+    "prompt": "Analysts need near-real-time data from 40 operational PostgreSQL and MySQL databases in a central warehouse. Today a nightly full copy takes 9 hours and puts load on the production databases.\n\n**Requirements**\n- Data in the warehouse should be at most 5 minutes behind, with no noticeable load on production\n- Inserts, updates and deletes must all be reflected, and the warehouse must be able to answer \"what was the state on a given day?\"\n- Source tables change schema regularly (new columns, type changes)\n- A new table must be loaded with its history (backfill) while changes keep flowing\n\n**Your task:** Design a log-based change data capture pipeline into the warehouse. Cover how changes are read, ordered and delivered, how the warehouse applies them, how the initial backfill is combined with streaming changes, and how you cope with schema drift and failures.",
+    "rubric": {
+      "mustHave": [
+        "Log-based capture (reading the write-ahead log or binlog) rather than polling queries, and why it has low impact on production",
+        "Delivery through a durable log with ordering per primary key, and at-least-once delivery with idempotent apply (merge by key and log position)",
+        "A change record format with operation type, before and after values, and a source transaction position",
+        "Initial snapshot combined with streaming: how to avoid gaps and duplicates by recording the log position before the snapshot",
+        "Warehouse modelling: a raw change table plus current-state tables, with slowly changing history for point-in-time questions",
+        "Schema drift: a schema registry, compatible changes handled automatically, breaking changes alerting",
+        "Monitoring: lag per source, replication slot growth on the source, and data quality reconciliation (row counts and checksums)"
+      ],
+      "tradeoffs": [
+        "Hard deletes captured as events versus soft deletes in the source",
+        "Applying changes continuously (fresh, more cost) versus micro-batches every few minutes (cheaper, simpler)",
+        "Keeping the full change history (rich) versus only current state (small)"
+      ],
+      "redFlags": [
+        "Polling updated_at columns, which misses deletes and updates without timestamps",
+        "Ignoring log retention: an unconsumed replication slot can fill the source disk",
+        "No reconciliation between source and warehouse"
+      ],
+      "expectations": "Senior level: log-based capture with correct ordering and idempotent apply, a gap-free backfill, schema evolution handling, and monitoring that covers lag and source-side risks.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 4,
+        "scalability": 3,
+        "tradeoffs": 3,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "hot-keys-hot-partitions",
+    "title": "Hot Keys and Hot Partitions in a Wide-Column Store",
+    "category": "DBMS",
+    "level": "SENIOR",
+    "tags": [
+      "sharding",
+      "caching",
+      "storage"
+    ],
+    "prompt": "A video platform stores per-video counters and comments in a partitioned wide-column database (Cassandra or DynamoDB style), keyed by video ID. Normally load is balanced, but whenever a video goes viral, the partition holding it hits throughput limits, latency spikes, and neighbouring videos on the same node suffer too.\n\n**Requirements**\n- A single video can receive 200,000 reads per second and 50,000 writes per second (views, likes, comments) for several hours\n- Everything else must keep its normal latency while this happens\n- Counters can be approximate for a few seconds, but must never lose acknowledged data\n- Detection and mitigation should be mostly automatic\n\n**Your task:** Explain why this partition becomes hot, how you would detect it, and design mitigations for both reads and writes. Include key redesign, caching, and what you would change in the schema.",
+    "rubric": {
+      "mustHave": [
+        "Why the problem occurs: the partition key maps one video to one partition, so the hottest key limits a single node or partition regardless of cluster size",
+        "Detection: per-partition and per-key throughput metrics, throttling signals, and heavy-hitter sampling",
+        "Write mitigation: write sharding (key suffix or bucket spread across partitions) for counters, merged on read or by a background aggregator",
+        "Read mitigation: caching in front (with request coalescing), replication of hot items, and the stale data window",
+        "Schema changes: time-bucketed comment partitions so a single partition does not grow without bound",
+        "Isolation of tenants: admission control, per-key rate limits and adaptive capacity so neighbours are protected"
+      ],
+      "tradeoffs": [
+        "More write shards (higher throughput, costlier reads) versus fewer (cheaper reads, hot spot)",
+        "Approximate counters flushed in batches versus exact counters with a strict ordering requirement",
+        "Caching (cheap reads, staleness) versus adding replicas (fresher, costlier)"
+      ],
+      "redFlags": [
+        "Adding more nodes to the cluster as the only response",
+        "Using a random key for everything, which destroys the ability to read by video efficiently",
+        "No detection, so the team learns of hot keys from an outage"
+      ],
+      "expectations": "Senior level: a clear explanation of partition skew, practical write and read mitigations with their costs, schema changes to bound partition size, and automatic detection.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 3,
+        "data_model": 4,
+        "scalability": 5,
+        "tradeoffs": 4,
+        "reliability_security": 3
+      }
+    }
+  }
+]

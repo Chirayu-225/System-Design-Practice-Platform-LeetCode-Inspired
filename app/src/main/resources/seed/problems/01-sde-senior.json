@@ -1,0 +1,295 @@
+[
+  {
+    "slug": "global-cdn-cache-invalidation",
+    "title": "Global CDN with Fast Cache Invalidation",
+    "category": "SDE",
+    "level": "SENIOR",
+    "tags": [
+      "caching",
+      "multi-region",
+      "api-design"
+    ],
+    "prompt": "A media company serves news pages, images and video segments to 200 million monthly users across 60 countries through its own CDN, built from edge points of presence (PoPs) in front of two origin regions.\n\n**Requirements**\n- 5 million requests per second at peak, 95% of them cacheable; target cache hit ratio above 92%\n- A breaking-news editor must be able to purge a page and see it gone everywhere within 5 seconds\n- Origins must survive a purge storm and a cold PoP without being overwhelmed\n- Serve stale content rather than errors when an origin is unhealthy\n\n**Your task:** Design the edge cache hierarchy, the cache key and purge model, and how purges propagate to every PoP. Cover stampede protection, stale-while-revalidate, and how you would measure and alert on invalidation latency.",
+    "rubric": {
+      "mustHave": [
+        "Tiered caching: edge PoP, regional shield/mid-tier, then origin, with the hit-ratio target explained",
+        "Purge model (by URL, by surrogate key or tag, and soft purge) and how it reaches all PoPs within the 5 second target",
+        "Cache key design: normalising query strings, headers and cookies to avoid fragmentation",
+        "Origin protection: request coalescing, stale-while-revalidate and stale-if-error, negative caching",
+        "Versioned or immutable asset URLs for static content so most files never need purging",
+        "Observability: purge propagation latency, hit ratio per tier, origin offload"
+      ],
+      "tradeoffs": [
+        "Push-based purge fan-out (fast, more complex) versus short TTLs (simple, lower hit ratio)",
+        "Serving stale content during origin trouble versus freshness guarantees for breaking news",
+        "Large regional shields (fewer origin hits) versus the extra hop latency they add"
+      ],
+      "redFlags": [
+        "Purging by flushing everything, which causes a thundering herd on the origin",
+        "Treating invalidation as a plain TTL problem with no propagation or failure story",
+        "No plan for PoPs that were offline or partitioned when a purge was issued"
+      ],
+      "expectations": "Senior level: a concrete hierarchy with numbers, a purge mechanism with a delivery guarantee for PoPs that missed a message (for example a purge log with sequence numbers), and clear reasoning about stampedes, stale serving and measurement.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 2,
+        "scalability": 4,
+        "tradeoffs": 3,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "distributed-commit-log",
+    "title": "Distributed Commit Log (Kafka-style)",
+    "category": "SDE",
+    "level": "SENIOR",
+    "tags": [
+      "queues",
+      "replication",
+      "storage"
+    ],
+    "prompt": "Your company wants to build an internal distributed commit log, similar in spirit to Kafka, to replace several ad hoc message queues.\n\n**Requirements**\n- Producers append records to named topics; consumers read them in order and can replay from any offset\n- 2 million records per second across the cluster, average record 1 KB, retention of 7 days\n- Ordering is guaranteed per key; no acknowledged record may be lost if one broker fails\n- Consumer groups share the work of a topic and survive consumer crashes without skipping or reprocessing more than a bounded amount\n\n**Your task:** Design the storage layout, partitioning, replication protocol, and consumer group coordination. Explain the durability guarantees you offer, how a failed leader is replaced, and how producers can avoid duplicates.",
+    "rubric": {
+      "mustHave": [
+        "Topics split into partitions, each an append-only segmented log on disk, with sequential writes and an offset index",
+        "Partition key hashing for per-key ordering and a view of partition count versus throughput",
+        "Replication with a leader and in-sync replicas, an acknowledgement setting for durability, and a high-water mark",
+        "Leader election on broker failure through a controller or consensus service, with truncation of divergent logs",
+        "Consumer groups: partition assignment, committed offsets, rebalancing, and at-least-once versus effectively-once processing",
+        "Producer idempotence (producer ID and sequence numbers) to avoid duplicates on retry",
+        "Capacity estimate: about 2 GB per second of ingest, roughly 1.2 PB per week before replication"
+      ],
+      "tradeoffs": [
+        "Acknowledging after the leader only (fast) versus waiting for all in-sync replicas (durable)",
+        "More partitions for parallelism versus metadata overhead, longer recovery and rebalancing cost",
+        "Page cache and sequential I/O versus a custom in-memory design"
+      ],
+      "redFlags": [
+        "Claiming global ordering across all partitions",
+        "Acknowledging writes before they are replicated while promising no data loss",
+        "Ignoring what happens to consumers during a rebalance or to a leader that was partitioned away"
+      ],
+      "expectations": "Senior level: correct replication semantics (in-sync set, high-water mark, leader epochs), honest delivery guarantees, a sound capacity estimate, and failure handling for brokers, controllers and consumers.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 4,
+        "tradeoffs": 3,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "metrics-logging-platform",
+    "title": "Metrics and Logging Platform at 1 Million Events per Second",
+    "category": "SDE",
+    "level": "SENIOR",
+    "tags": [
+      "observability",
+      "storage",
+      "sharding"
+    ],
+    "prompt": "An engineering organisation with 3,000 services wants one internal platform for metrics and logs.\n\n**Requirements**\n- Ingest 1 million log events per second (about 500 bytes each) and 20 million metric samples per second\n- Dashboards should answer queries over the last 24 hours in under 2 seconds; searches over 30 days may take longer\n- Retention: 7 days hot, 30 days warm, 13 months for downsampled metrics\n- One noisy service must not be able to take the platform down or starve other teams\n\n**Your task:** Design ingestion, storage and querying for logs and metrics. Address how you handle bursts, retention tiers and cost, high-cardinality labels, and tenant isolation.",
+    "rubric": {
+      "mustHave": [
+        "Agents or collectors feeding a durable buffer (a log or queue) so ingestion can absorb bursts and downstream outages",
+        "Separate storage engines: time-series storage for metrics, an indexed or columnar store for logs",
+        "Sharding and replication strategy for the write path, and how queries fan out and merge",
+        "Retention tiers with downsampling or rollups, and object storage for cold data",
+        "Cardinality control: label limits, per-tenant quotas, and sampling or dropping of excess data",
+        "Per-tenant rate limits and backpressure so one service cannot starve others",
+        "Capacity estimate: about 500 MB per second of raw logs, around 40 TB per day before compression"
+      ],
+      "tradeoffs": [
+        "Full-text indexing of every log line (fast search, high cost) versus indexing only labels and scanning the rest",
+        "Exact metrics versus pre-aggregation and sampling to control cost",
+        "Multi-tenant shared clusters versus dedicated clusters for the largest tenants"
+      ],
+      "redFlags": [
+        "Writing directly to the storage engine with no buffer",
+        "No limit on metric label cardinality",
+        "One retention policy for everything, or no cost estimate"
+      ],
+      "expectations": "Senior level: a pipeline with explicit buffering and backpressure, different storage for logs and metrics, a credible cost and capacity estimate, and protection against noisy tenants and cardinality explosions.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 4,
+        "scalability": 4,
+        "tradeoffs": 3,
+        "reliability_security": 3
+      }
+    }
+  },
+  {
+    "slug": "api-metering-usage-billing",
+    "title": "API Usage Metering and Usage-Based Billing",
+    "category": "SDE",
+    "level": "SENIOR",
+    "tags": [
+      "rate-limiting",
+      "api-design",
+      "observability",
+      "payments"
+    ],
+    "prompt": "A developer platform sells an API priced per request, with a monthly free tier, paid tiers, and hard quota limits for some plans.\n\n**Requirements**\n- 50,000 API requests per second at peak across several regions\n- Customers see their usage in a dashboard with at most 1 minute of delay\n- Quota enforcement must be fast (an added latency of a few milliseconds) but is allowed to be slightly approximate\n- The monthly invoice must be exact, auditable, and defensible when a customer disputes it\n\n**Your task:** Design the pipeline from an API call to a line on an invoice. Separate enforcement from billing, explain how you count accurately without double counting, and describe how you handle late events, replays and disputes.",
+    "rubric": {
+      "mustHave": [
+        "Two paths: a fast approximate counter for quota enforcement and an exact durable pipeline for billing",
+        "Every billable event has a unique ID, so replays and retries are deduplicated",
+        "Events go through a durable log, are aggregated by customer, product and time window, and stored immutably",
+        "Handling of late and out-of-order events, with a clear cut-off and an adjustment mechanism",
+        "Rate limiting design: token bucket or sliding window, local counters synced to a shared store, behaviour per region",
+        "Invoice generation from aggregates, with reconciliation against raw events and an audit trail for disputes",
+        "Idempotent invoice and payment operations"
+      ],
+      "tradeoffs": [
+        "Strict global quota enforcement (extra latency) versus regional enforcement with a small overshoot",
+        "Streaming aggregation (fresh) versus batch recomputation (simpler and easier to audit)",
+        "Charging for failed requests, retried requests and timeouts: policy and technical impact"
+      ],
+      "redFlags": [
+        "Using the rate limiter's counters as the billing source of truth",
+        "No deduplication or event IDs",
+        "Mutable usage totals with no raw event history"
+      ],
+      "expectations": "Senior level: a clear split between enforcement and billing, exactly defined counting rules with deduplication, reconciliation, and an honest treatment of accuracy trade-offs and disputes.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 3,
+        "tradeoffs": 3,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "distributed-lock-leader-election",
+    "title": "Distributed Lock Service and Leader Election",
+    "category": "SDE",
+    "level": "SENIOR",
+    "tags": [
+      "consistency",
+      "replication"
+    ],
+    "prompt": "Many of your services need mutual exclusion: only one worker may run a nightly job, only one node may act as primary for a shard, and only one process may write to a shared file at a time. Teams currently implement locks with a Redis key and a timeout, and have had double-execution incidents.\n\n**Requirements**\n- Lock acquire and release latency under 20 ms within a region\n- A lock holder that crashes must not block others for long\n- A client that is paused (for example by a long garbage collection) must not be able to corrupt data after its lock expired\n- The service keeps working when up to two nodes of a five node cluster are lost\n\n**Your task:** Design a lock and leader election service. Explain the consensus layer, leases, and how you prevent a stale holder from doing damage. Explain why the Redis key approach fails.",
+    "rubric": {
+      "mustHave": [
+        "A replicated state machine based on a consensus protocol (Raft or Paxos) with a majority quorum, tolerating two of five nodes failing",
+        "Leases with expiry and renewal through heartbeats or sessions, and how clock drift is bounded",
+        "Fencing tokens: a monotonically increasing number issued with each lock grant and checked by the protected resource",
+        "Explanation of the paused-client scenario and why a timeout alone is unsafe",
+        "Leader election built on the same primitive, plus a watch or notification mechanism",
+        "Behaviour during partitions: the minority side cannot grant locks, and clients must stop acting when they lose their lease"
+      ],
+      "tradeoffs": [
+        "Short leases (fast failover, more false expiries) versus long leases (slower failover, fewer false expiries)",
+        "A general lock service versus embedding consensus inside each application",
+        "Strict safety versus availability during partitions (CAP)"
+      ],
+      "redFlags": [
+        "Using wall-clock timeouts as the only protection",
+        "A single-node lock server with no replication",
+        "No fencing: assuming the holder always knows when its lease has expired"
+      ],
+      "expectations": "Senior level: an accurate account of consensus, leases and fencing, a clear demonstration of the stale-holder failure mode and how the token solves it, and an honest discussion of partition behaviour.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 2,
+        "scalability": 2,
+        "tradeoffs": 4,
+        "reliability_security": 5
+      }
+    }
+  },
+  {
+    "slug": "file-sync-service",
+    "title": "File Sync Service (Dropbox-style)",
+    "category": "SDE",
+    "level": "SENIOR",
+    "tags": [
+      "storage",
+      "consistency",
+      "replication",
+      "api-design"
+    ],
+    "prompt": "Design a file synchronisation service where users keep a folder in sync across their laptops and phones, and can share folders with other people.\n\n**Requirements**\n- 50 million users, about 200 files and 5 GB per user on average, files up to 50 GB\n- Changes appear on other devices within a few seconds when online; devices can be offline for weeks\n- Bandwidth matters: do not re-upload a 2 GB file because 10 KB changed\n- Two devices may edit the same file while offline; no user data may ever be silently lost\n\n**Your task:** Design the client, metadata service, block storage and sync protocol. Explain chunking and deduplication, how clients learn about changes, and how you detect and resolve conflicts.",
+    "rubric": {
+      "mustHave": [
+        "Files split into content-addressed chunks (hash per chunk), uploaded in parallel and resumably, with deduplication across files and users",
+        "A metadata service (file tree, versions, chunk lists) separate from the block store, with its own scaling approach",
+        "A change feed per account or namespace with cursors, plus long polling or push notifications to wake clients",
+        "Sync protocol: the client compares local state with server state, uploads only missing chunks, then commits metadata atomically",
+        "Conflict handling using versions or vector clocks, with conflicted copies kept instead of overwriting",
+        "Sharing and permissions model for shared folders, and a deletion and version history model with retention",
+        "Capacity estimate: about 250 PB of logical data, reduced by deduplication and compression"
+      ],
+      "tradeoffs": [
+        "Fixed-size chunks (simple) versus content-defined chunking (better deduplication after inserts)",
+        "Cross-user deduplication (storage savings) versus privacy risks such as confirming a file exists",
+        "Last-writer-wins versus keeping both versions and asking the user"
+      ],
+      "redFlags": [
+        "Uploading whole files on every change",
+        "Silently overwriting a conflicting edit",
+        "Storing file contents and metadata in the same database"
+      ],
+      "expectations": "Senior level: chunking and deduplication with numbers, a precise commit protocol, a sound conflict strategy, and attention to metadata scaling, offline behaviour and data safety.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 4,
+        "scalability": 3,
+        "tradeoffs": 3,
+        "reliability_security": 3
+      }
+    }
+  },
+  {
+    "slug": "fleet-tracking-geofence-alerts",
+    "title": "Fleet Tracking with Geofence Alerts",
+    "category": "SDE",
+    "level": "SENIOR",
+    "tags": [
+      "geo",
+      "real-time",
+      "queues"
+    ],
+    "prompt": "A logistics company tracks 500,000 trucks. Each vehicle sends a GPS ping every 5 seconds. Customers draw geofences (circles and polygons) around depots, ports and restricted areas, and want an alert within 10 seconds when a vehicle enters or leaves one.\n\n**Requirements**\n- About 100,000 pings per second sustained, with bursts after network outages\n- Up to 2 million geofences, most small, a few covering whole cities\n- Live map showing the current position of each customer's own vehicles\n- Store 90 days of location history for replay and reports\n\n**Your task:** Design ingestion, geofence evaluation, alerting and storage. Explain how you avoid checking every ping against every geofence, how you avoid duplicate or flapping alerts at a boundary, and how the live map is served.",
+    "rubric": {
+      "mustHave": [
+        "Ingestion through a durable queue or log, partitioned by vehicle ID so each vehicle's pings are processed in order",
+        "A spatial index of geofences (geohash cells, an R-tree or an S2 cover) so that each ping is tested against only a few candidates",
+        "State per vehicle (the set of fences it is inside) so enter and exit events are computed from changes, not from single pings",
+        "Handling of GPS jitter at boundaries: hysteresis, minimum dwell time or accuracy checks, and deduplicated alerts",
+        "Out-of-order and late pings, and a policy for vehicles that go silent",
+        "Hot store for the latest position, push updates to the live map, and cheap time-partitioned storage for history",
+        "Capacity estimate: 100,000 writes per second, about 8.6 billion points per day"
+      ],
+      "tradeoffs": [
+        "Evaluating geofences at ingestion time (low latency) versus periodic batch checks (simpler, slower)",
+        "Precise polygon tests on every candidate versus a cheaper coarse filter first",
+        "Polling the map versus pushing updates over websockets or server-sent events"
+      ],
+      "redFlags": [
+        "Looping over all geofences for every ping",
+        "Alerting on a single ping with no state or hysteresis",
+        "Storing history and live position in the same table with no partitioning"
+      ],
+      "expectations": "Senior level: a pipeline with ordering per vehicle, an effective spatial index, stateful enter and exit detection with jitter control, and clear separation of the live and historical paths.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 4,
+        "tradeoffs": 3,
+        "reliability_security": 3
+      }
+    }
+  }
+]

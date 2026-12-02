@@ -1,0 +1,250 @@
+[
+  {
+    "slug": "pull-request-review-assistant",
+    "title": "AI Pull Request Review Assistant",
+    "category": "AI_ENGINEERING",
+    "level": "EXPERIENCED",
+    "tags": [
+      "llm-ops",
+      "evals"
+    ],
+    "prompt": "A company with 600 engineers opens about 4,000 pull requests a week. It wants an assistant that comments on each pull request with bugs, security problems and style issues before a human reviewer looks at it.\n\n**Requirements**\n- Diffs range from 5 lines to 20,000 lines across hundreds of files; the model cannot see everything at once\n- Comments must be useful: a false-positive rate that annoys developers will get the bot ignored\n- Review feedback within 5 minutes of the push; the cost per pull request should stay under about $0.50\n- Source code is confidential and must not be used for training or leave approved providers\n\n**Your task:** Design the assistant. Cover how you select context for large diffs, how comments are produced and filtered, how it integrates with the code host, and how you measure whether it helps and keep the noise low.",
+    "rubric": {
+      "mustHave": [
+        "Context selection: split the diff into reviewable units, add surrounding code, related files, and project rules rather than sending everything",
+        "A multi-step approach: summarise the change, generate candidate findings per unit, then verify and deduplicate them before posting",
+        "Filtering and ranking of findings with confidence scores, a limit on comments per pull request, and learning from dismissed comments",
+        "Integration through webhooks and the code host API, posting inline comments, idempotency on re-pushes, and updating or resolving earlier comments",
+        "Evaluation: a labelled set of past pull requests with known issues, measuring precision, recall and the false-positive rate, plus live metrics such as comment acceptance rate",
+        "Cost and latency controls: skipping generated files and lock files, caching by file hash, and routing small changes to a cheaper model",
+        "Privacy and security: approved providers with no retention, secret scanning before sending, and prompt injection from code comments or PR descriptions treated as untrusted"
+      ],
+      "tradeoffs": [
+        "Many precise comments (coverage) versus a few high-confidence ones (trust)",
+        "A more capable model for the verification step versus using it for every pass",
+        "Reviewing the full repository context (better findings, more cost) versus the diff alone"
+      ],
+      "redFlags": [
+        "Sending the whole diff in one prompt regardless of size",
+        "Measuring success only by the number of comments posted",
+        "Treating text inside the pull request as trusted instructions"
+      ],
+      "expectations": "Experienced level: a staged pipeline with real context selection, a measured approach to noise, practical integration details, and cost and confidentiality controls.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 2,
+        "scalability": 3,
+        "tradeoffs": 4,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "multi-agent-workflow-orchestration",
+    "title": "Multi-Agent Workflow Orchestration",
+    "category": "AI_ENGINEERING",
+    "level": "SENIOR",
+    "tags": [
+      "queues",
+      "observability",
+      "idempotency"
+    ],
+    "prompt": "A finance company is building an agent platform where workflows such as \"investigate a failed payment and issue a refund\" are carried out by several cooperating AI agents that call internal tools (look up transactions, query the ledger, send emails, issue refunds). A single workflow can take from 30 seconds to 2 days, because some steps wait for a human approval.\n\n**Requirements**\n- 20,000 workflows a day, with up to 500 running concurrently at peak\n- A workflow must survive restarts and deployments without losing its place or repeating a side effect such as a refund\n- Humans must approve high-risk steps, and every action must be traceable for audit\n- Model calls and tools fail and time out regularly\n\n**Your task:** Design the orchestration layer. Cover the execution model, state persistence, retries and idempotency, human approval, concurrency and cost limits, and the observability needed to debug an agent's behaviour.",
+    "rubric": {
+      "mustHave": [
+        "A durable execution model: workflow state and each step's result persisted (event history or a state machine in a database), so a worker can resume after a crash",
+        "Steps as queued, retryable tasks with timeouts, retry policies and dead-letter handling",
+        "Idempotency for side effects: a stable idempotency key per step, so a retried refund or email happens once",
+        "Human-in-the-loop: pausing a workflow for approval without holding resources, with expiry and escalation",
+        "Limits and safeguards: maximum steps and tokens per workflow, loop detection, concurrency limits per tenant, and a kill switch",
+        "Observability: distributed tracing across agent steps, tool calls and model calls, with prompts, outputs and decisions logged for audit and replay",
+        "Compensation or rollback logic for steps that cannot be undone automatically"
+      ],
+      "tradeoffs": [
+        "A workflow engine (Temporal-like) versus building on queues and a database",
+        "Autonomous agents with wide tool access versus constrained steps with fixed transitions",
+        "Logging full prompts and outputs (debuggable) versus data minimisation for sensitive information"
+      ],
+      "redFlags": [
+        "Keeping workflow state only in memory or in the model's conversation",
+        "Retrying tool calls with side effects with no idempotency protection",
+        "No cap on steps, tokens or tool calls, so one stuck agent can run forever"
+      ],
+      "expectations": "Senior level: durable execution with exactly defined idempotency, approval flows, strict safeguards against runaway agents, and traceability suitable for audit.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 3,
+        "tradeoffs": 3,
+        "reliability_security": 5
+      }
+    }
+  },
+  {
+    "slug": "prompt-regression-eval-platform",
+    "title": "Prompt Regression and Evaluation Platform",
+    "category": "AI_ENGINEERING",
+    "level": "SENIOR",
+    "tags": [
+      "evals",
+      "observability",
+      "llm-ops"
+    ],
+    "prompt": "Forty teams ship LLM features and edit prompts and model settings constantly. Last quarter a one-line prompt change in a customer-facing feature raised refusal rates and nobody noticed for nine days. Leadership wants a platform so that no prompt or model change reaches production without evidence.\n\n**Requirements**\n- Every prompt, model or retrieval change runs against that feature's evaluation set before release, in under 20 minutes\n- Mix of automated checks (exact match, schema validity, code execution), model-based judges, and human review\n- Results must be comparable over time despite model non-determinism and judge drift\n- Production traffic should feed back into the datasets, without storing sensitive data carelessly\n\n**Your task:** Design the platform. Cover datasets and versioning, evaluators and judges, statistical rigour, release gates, production monitoring, and the cost of running it.",
+    "rubric": {
+      "mustHave": [
+        "Versioned datasets with prompts, expected behaviours and metadata, split into a regression set and a held-out set, and a process for adding cases from production failures",
+        "Several evaluator types: deterministic checks, model-based judges with a rubric, and human review for calibration",
+        "Judge reliability: calibrating the judge against human labels, checking agreement, watching for position and length bias, and pinning judge versions",
+        "Statistical rigour: repeated runs or confidence intervals to separate real changes from noise, and per-slice results rather than only the average",
+        "Release gates in CI with thresholds and the ability to block, plus canary or shadow evaluation in production",
+        "Production monitoring: sampled live traffic scored continuously, alerts on drift in refusals, format errors and quality, and incident-to-test feedback",
+        "Cost and speed: parallel execution, caching of unchanged evaluations, and choosing a cheaper judge for most runs"
+      ],
+      "tradeoffs": [
+        "A large thorough evaluation set (confidence, slow, costly) versus a small fast smoke set run on every commit",
+        "Model-based judges (scalable, biased and drifting) versus human grading (reliable, slow)",
+        "Strict gates (safety) versus allowing teams to override with a recorded reason"
+      ],
+      "redFlags": [
+        "Using the same examples to tune the prompt and to measure it",
+        "Reporting a single average score with no variance, so noise is mistaken for improvement",
+        "Changing the judge model silently, which breaks comparisons over time"
+      ],
+      "expectations": "Senior level: evaluation practice with calibrated judges, statistical care, enforced release gates and production feedback, plus a realistic view of cost and process.",
+      "weights": {
+        "requirements": 3,
+        "architecture": 3,
+        "data_model": 3,
+        "scalability": 3,
+        "tradeoffs": 5,
+        "reliability_security": 3
+      }
+    }
+  },
+  {
+    "slug": "realtime-voice-assistant",
+    "title": "Real-Time Voice Assistant",
+    "category": "AI_ENGINEERING",
+    "level": "SENIOR",
+    "tags": [
+      "real-time",
+      "llm-ops"
+    ],
+    "prompt": "A bank wants a phone and in-app voice assistant that can have a natural conversation: the customer speaks, the assistant answers by voice, and the customer can interrupt it at any time.\n\n**Requirements**\n- The gap between the customer finishing a sentence and the first audio of the reply should be under 800 ms at p95\n- 20,000 concurrent conversations at peak\n- The assistant must support barge-in (interruption), noisy lines and accents\n- It can call tools (check a balance) and must never read out data to the wrong person\n\n**Your task:** Design the streaming pipeline. Explain the latency budget across speech recognition, the language model and speech synthesis, how turn-taking and interruption work, how you scale it, and how you keep it safe and reliable.",
+    "rubric": {
+      "mustHave": [
+        "A streaming pipeline: audio over WebRTC or a telephony gateway, streaming speech-to-text with partial results, a streaming language model, and streaming text-to-speech starting before the full reply exists",
+        "A latency budget that adds up to the target (for example network, speech recognition, time to first model token, first audio chunk), with the biggest items identified",
+        "Turn detection and barge-in: voice activity detection, end-of-utterance logic, cancelling the model and audio playback immediately on interruption",
+        "Latency tactics: keeping connections warm, region placement close to users, a smaller model for simple turns, short first sentences, and prefetching likely tool calls",
+        "Scaling: stateful sessions pinned to workers, capacity planning for 20,000 concurrent streams, autoscaling, and graceful degradation (fall back to a simpler flow or hand over to a human)",
+        "Safety and reliability: authentication before any account data is spoken, confirmation for sensitive actions, audio retention policy, and monitoring of latency, word error rate and dropped calls"
+      ],
+      "tradeoffs": [
+        "A cascade of separate speech, language and speech models (flexible, higher latency) versus an end-to-end speech model (lower latency, less control)",
+        "Aggressive end-of-turn detection (fast, cuts people off) versus waiting longer (polite, slow)",
+        "A larger model (better answers) versus a smaller one that meets the latency target"
+      ],
+      "redFlags": [
+        "Waiting for the entire model reply before starting speech synthesis",
+        "No handling of interruption, so the assistant talks over the customer",
+        "Speaking account details before the caller is authenticated"
+      ],
+      "expectations": "Senior level: a concrete latency budget, correct streaming and cancellation behaviour, a plan for session-heavy scaling, and safety measures for a banking context.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 2,
+        "scalability": 4,
+        "tradeoffs": 3,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "model-serving-canary-rollouts",
+    "title": "Model Serving with Canary Rollouts",
+    "category": "AI_ENGINEERING",
+    "level": "SENIOR",
+    "tags": [
+      "llm-ops",
+      "observability",
+      "queues"
+    ],
+    "prompt": "A company serves its own fine-tuned language models on GPUs to internal products. There are three model families, a new version of each every few weeks, and demand that varies by a factor of five during the day. GPUs are expensive and take minutes to load a model.\n\n**Requirements**\n- p95 time to first token under 700 ms for interactive traffic, and batch jobs must not starve it\n- New model versions must roll out gradually and roll back automatically if quality or latency regresses\n- Keep GPU utilisation above 60% on average without dropping requests during traffic peaks\n- A bad deployment or a stuck GPU node must not cause an outage\n\n**Your task:** Design the serving platform and the rollout process. Cover batching and scheduling, autoscaling given slow startup, traffic splitting, quality and latency guardrails, and failure handling.",
+    "rubric": {
+      "mustHave": [
+        "A serving layer with continuous batching and a KV cache, and a request scheduler with priority classes so interactive traffic is protected from batch work",
+        "Capacity planning in GPU terms: tokens per second per GPU, concurrent sequences, and headroom for peaks",
+        "Autoscaling with slow model loading: warm pools, predictive scaling from daily patterns, queue-depth signals, and a graceful load shedding policy",
+        "Versioned model artefacts in a registry, with a canary rollout that shifts a small percentage of traffic, then more in steps, and shadow traffic for comparison",
+        "Automated guardrails: latency, error rate, and quality signals (evaluation set, sampled judge scores, user feedback) with automatic rollback",
+        "Failure handling: health checks for GPUs, draining nodes, retrying requests on another replica, and multi-zone placement"
+      ],
+      "tradeoffs": [
+        "Larger batches (higher utilisation and throughput, higher latency) versus smaller batches (lower latency)",
+        "Dedicated pools per model family (isolation) versus shared pools (better utilisation)",
+        "Fast rollouts (faster fixes) versus slower, more cautious rollouts (less blast radius)"
+      ],
+      "redFlags": [
+        "Replacing the production model all at once with no traffic splitting",
+        "Judging a canary only by latency and error rate, ignoring output quality",
+        "Autoscaling that reacts only after queues are already long, with minutes of model load time"
+      ],
+      "expectations": "Senior level: GPU-aware capacity and scheduling reasoning, an automatic and quality-aware rollout, and realistic treatment of slow startup and node failures.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 2,
+        "scalability": 4,
+        "tradeoffs": 3,
+        "reliability_security": 4
+      }
+    }
+  },
+  {
+    "slug": "personalized-recommendations-retrieval",
+    "title": "Personalized Recommendations with Retrieval and Ranking",
+    "category": "AI_ENGINEERING",
+    "level": "SENIOR",
+    "tags": [
+      "vector-search",
+      "caching",
+      "real-time"
+    ],
+    "prompt": "A streaming service with 40 million daily users and a catalogue of 200,000 titles wants a \"recommended for you\" row on the home page, refreshed as the user watches.\n\n**Requirements**\n- The home page API must respond within 150 ms at p99, at peak 60,000 requests per second\n- Recommendations should react within minutes to what the user just watched or skipped\n- New titles and new users (cold start) must be handled sensibly\n- The team wants to run experiments continuously, and must avoid a feedback loop in which the model is retrained only on what it already recommended\n\n**Your task:** Design the recommendation system using a retrieval stage and a ranking stage. Cover embeddings and candidate generation, the feature store, the ranker, caching and serving, fresh signals, and how you evaluate offline and online.",
+    "rubric": {
+      "mustHave": [
+        "A two-stage design: a fast candidate retrieval stage (for example an approximate nearest neighbour search over user and item embeddings) producing hundreds of candidates, then a ranking model scoring them",
+        "Embedding training and refresh, plus additional candidate sources (popular, trending, recently watched series) for diversity",
+        "A feature store with offline and online views, a consistent definition of features across training and serving, and streaming updates for recent activity",
+        "Serving path within the latency budget: precomputed or cached candidates for stable parts, real-time re-ranking with recent signals, and fallbacks when a component is slow",
+        "Cold start handling: content-based features and metadata for new titles, popularity and onboarding choices for new users, plus some exploration",
+        "Evaluation: offline metrics (recall at k, NDCG) and online A/B tests with guardrail metrics, and attention to feedback loops and position bias",
+        "Capacity estimate for 60,000 requests per second and the memory needed for 200,000 item vectors and a large user table"
+      ],
+      "tradeoffs": [
+        "Precomputing recommendations (cheap and fast, stale) versus computing at request time (fresh, costly)",
+        "Exploring new titles (long-term value) versus exploiting what is known to work (short-term engagement)",
+        "A heavier ranking model (accuracy) versus latency and serving cost"
+      ],
+      "redFlags": [
+        "Scoring the whole catalogue with a heavy model on every request",
+        "Training features that differ from serving features (training and serving skew)",
+        "No plan for new users and new titles"
+      ],
+      "expectations": "Senior level: a well-structured retrieval and ranking architecture with a latency budget, fresh signals, cold start handling, and disciplined online and offline evaluation.",
+      "weights": {
+        "requirements": 2,
+        "architecture": 4,
+        "data_model": 3,
+        "scalability": 4,
+        "tradeoffs": 3,
+        "reliability_security": 2
+      }
+    }
+  }
+]
