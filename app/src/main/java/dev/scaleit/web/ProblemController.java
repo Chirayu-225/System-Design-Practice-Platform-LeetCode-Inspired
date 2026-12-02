@@ -82,7 +82,6 @@ public class ProblemController {
 
         // The board fragment (htmx) skips the hero, so skip its numbers too.
         if (htmx == null) {
-            model.addAttribute("totalProblems", problems.countByStatus(ProblemStatus.PUBLISHED));
             model.addAttribute("gradedCount", attempts.countByStatus(AttemptStatus.GRADED));
             if (userId != null) {
                 model.addAttribute("solvedCount",

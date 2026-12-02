@@ -216,7 +216,7 @@ pre code { background: none; padding: 0; }
 .hero .lead { font-size: 1.05rem; color: var(--text-2); max-width: 34rem; }
 .hero-actions { display: flex; gap: 0.7rem; margin: 1.4rem 0 1.8rem; flex-wrap: wrap; }
 
-.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius);
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius);
     background: var(--panel); overflow: hidden; }
 .stat { padding: 0.8rem 1rem; border-right: 1px solid var(--border); }
 .stat:last-child { border-right: none; }
@@ -241,9 +241,8 @@ pre code { background: none; padding: 0; }
     .hero-diagram { display: none; }
 }
 @media (max-width: 560px) {
-    .stats { grid-template-columns: repeat(2, 1fr); }
-    .stat:nth-child(2) { border-right: none; }
-    .stat:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
+    .stats { grid-template-columns: repeat(3, 1fr); }
+    .stat { padding: 0.7rem 0.6rem; }
 }
 
 /* ---------- problem board ---------- */

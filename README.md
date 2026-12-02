@@ -9,7 +9,7 @@ ScaleIT is a system-design practice site in the style of LeetCode. You pick a pr
 ## Features
 
 - **Problem board** with full-text search (Postgres `tsvector` + GIN), filters for domain, level, topic tag and your progress (not started, attempted, solved), and paging. Every filtered view is a shareable URL, and unknown filter values are ignored rather than rejected.
-- **Four domains, three levels:** DBMS, SDE, AI Engineering and AI Security, at Learner, Experienced and Senior level. 12 seed problems ship with the app.
+- **Four domains, three levels:** DBMS, SDE, AI Engineering and AI Security, at Learner, Experienced and Senior level..
 - **Answer editor** with Markdown and Mermaid rendering.
 - **AI grading** on six dimensions (requirements, architecture, data model, scalability, trade-offs, reliability and security) with per-dimension comments, strengths and gaps. Each problem sets its own dimension weights, and the overall score is computed by the Java app, not by the model.
 - **Improvement step:** a second job writes a full rewrite for weak answers or targeted additions for strong ones.
@@ -93,7 +93,7 @@ You need Java 21, Maven, Python 3.11 or newer and a local PostgreSQL. A Gemini o
 psql -U postgres -f setup-db.sql
 ```
 
-This creates the `scaleit` role, the `scaleit` database and `scaleit_test` for the integration tests. Flyway creates the tables and the 12 seed problems on first start.
+This creates the `scaleit` role, the `scaleit` database and `scaleit_test` for the integration tests. Flyway creates the tables on first start, and the app loads the bundled problems at startup.
 
 **2. Windows:**
 

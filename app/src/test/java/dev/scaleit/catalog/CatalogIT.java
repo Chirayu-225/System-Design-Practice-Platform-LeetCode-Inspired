@@ -62,6 +62,18 @@ class CatalogIT extends IntegrationTestBase {
     }
 
     @Test
+    void boardShowsNoTotalProblemCount() throws Exception {
+        for (String qs : List.of("", "?category=DBMS", "?tag=caching")) {
+            String html = board(qs);
+            assertTrue(html.contains("Choose a problem"), qs);
+            assertFalse(html.matches("(?s).*Choose a problem\\s*(<[^>]*>\\s*)*\\(\\d+\\).*"), qs + ": no count in the heading");
+            assertFalse(html.contains("class=\"stat\"><div class=\"num\">12</div><div class=\"lbl\">Problems"), qs);
+            assertFalse(html.matches("(?s).*<div class=\"lbl\">Problems</div>.*"), qs + ": no Problems tile");
+            assertFalse(html.contains("class=\"count mono\""), qs + ": no numbers on the tag chips");
+        }
+    }
+
+    @Test
     void searchesTagsAndPagesPublishedProblemsOnly() {
         assertEquals(12, catalog.search(new ProblemQuery(null, null, null, null, null, 1), null).total());
         assertEquals(2, catalog.search(new ProblemQuery(null, null, "rag", null, null, 1), null).total());
