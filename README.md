@@ -4,9 +4,7 @@
 
 ScaleIT is a system-design practice site in the style of LeetCode. You pick a problem, write your answer in Markdown (Mermaid diagrams work), and an AI grader scores it on six dimensions, explains each score, and then writes either an improved answer or the additions a staff engineer would make. Most of the engineering goes into making slow, rate-limited, failure-prone AI calls safe: every grade is a durable job in PostgreSQL that survives crashes, restarts, retries and double clicks without being lost or applied twice.
 
-<!-- SCREENSHOT: docs/screenshots/board.png -> uncomment the next line once the file exists -->
-<!-- ![Problem board](docs/screenshots/board.png) -->
-*[Screenshot placeholder: `docs/screenshots/board.png`, the problem board with search and filters]*
+![Problem board](docs/screenshots/board.png)
 
 ## Features
 
@@ -20,9 +18,7 @@ ScaleIT is a system-design practice site in the style of LeetCode. You pick a pr
 - **Dry run** for AI-generated and user-submitted problems before they can be published (see the design notes below).
 - **Operations:** health check that includes the grader, metrics for grade latency, queue depth, dead jobs and token use, and a correlation id that appears in both services' logs.
 
-<!-- SCREENSHOT: docs/screenshots/result.png -->
-<!-- ![A graded answer](docs/screenshots/result.png) -->
-*[Screenshot placeholder: `docs/screenshots/result.png`, a graded attempt with per-dimension scores and the improvement]*
+![A graded answer](docs/screenshots/result.png)
 
 ## Architecture
 
@@ -75,9 +71,7 @@ Accounts use only what the JDK and Spring MVC already provide: PBKDF2-HMAC-SHA25
 
 *Limits.* This has not been audited. Sessions and throttle counters live in memory, so a restart signs everyone out and several instances would not share them. There is no email verification, password reset or MFA. For a real deployment I would move to Spring Security with a shared session store. `AUTH_ENABLED=false` is a local testing switch that makes everyone an admin called `dev`; never expose it.
 
-<!-- SCREENSHOT: docs/screenshots/admin-review.png -->
-<!-- ![Admin review with dry run](docs/screenshots/admin-review.png) -->
-*[Screenshot placeholder: `docs/screenshots/admin-review.png`, an admin review page showing the publishing gate and a dry-run result]*
+![Admin review with dry run](docs/screenshots/admin-review.png)
 
 ## Known limitations
 
