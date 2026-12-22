@@ -75,13 +75,13 @@ Accounts use only what the JDK and Spring MVC already provide: PBKDF2-HMAC-SHA25
 
 ## Known limitations
 
-- **Local only.** The app binds to `127.0.0.1` and is not deployed anywhere. Do not expose it to a network as it is.
+- **Local by default.** Run locally, the app binds to `127.0.0.1`. To host it, follow [DEPLOY.md](DEPLOY.md) (Render and Neon free tiers); do not expose a local setup to a network as it is.
 - **In-memory state.** Sessions, sign-in throttling and the per-user submission rate limit are held in memory per instance.
 - **Grader quality is only partly measured.** The eval set has 12 golden answers. In the recorded Groq runs, band accuracy was 75% to 92% and the grader scored about 1.0 to 1.4 points below the expected bands on average. Treat scores as feedback, not a verdict. The Gemini runs stopped early on quota errors, so there is no complete Gemini result.
 - **Free-tier quotas** limit grading throughput, which is why the default concurrency is 2.
 - **Generated problems are unreviewed by default.** They start as drafts and need an admin to review and publish them.
 - **Windows-first tooling.** `run.cmd` and the database setup notes assume Windows. Other platforms use the manual steps below. CI runs on Linux.
-- **No deployment setup** (container image, hosting, secrets management) and no email.
+- **Free-tier hosting only.** Services sleep when idle, and there is no email.
 
 ## Quick start
 

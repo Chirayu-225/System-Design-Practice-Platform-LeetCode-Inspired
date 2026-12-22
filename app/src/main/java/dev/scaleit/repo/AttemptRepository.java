@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,6 +29,12 @@ public interface AttemptRepository extends JpaRepository<Attempt, Long> {
     List<Attempt> findTop10ByProblemIdAndUserIdOrderByCreatedAtDesc(Long problemId, Long userId);
 
     long countByStatus(AttemptStatus status);
+
+    long countByCreatedAtGreaterThanEqual(Instant since);
+
+    /** Held until the transaction ends, so two submissions can't both take the day's last slot. */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(727001)", nativeQuery = true)
+    int lockDailyQuota();
 
     /** Attempts made before accounts existed go to the first admin, so nobody loses their history. */
     @Transactional

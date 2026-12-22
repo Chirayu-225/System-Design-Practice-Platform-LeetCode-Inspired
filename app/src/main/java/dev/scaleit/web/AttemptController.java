@@ -7,6 +7,7 @@ import dev.scaleit.domain.Attempt;
 import dev.scaleit.domain.Problem;
 import dev.scaleit.domain.ProblemStatus;
 import dev.scaleit.grading.GradingService;
+import dev.scaleit.grading.GradingService.DailyLimitException;
 import dev.scaleit.grading.GradingService.IdempotencyConflictException;
 import dev.scaleit.grading.GradingService.OverloadedException;
 import dev.scaleit.repo.AttemptRepository;
@@ -88,6 +89,8 @@ public class AttemptController {
             }
         } catch (IdempotencyConflictException e) {
             return error(model, "This form was already submitted with a different answer. Refresh the page to start a new attempt.");
+        } catch (DailyLimitException e) {
+            return error(model, "Today's free grading limit for this site has been reached. Please come back tomorrow (it resets at 00:00 UTC).");
         } catch (OverloadedException e) {
             return error(model, "The grading queue is full right now. Please try again in a few minutes.");
         }

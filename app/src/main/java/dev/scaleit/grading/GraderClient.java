@@ -3,11 +3,13 @@ package dev.scaleit.grading;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.UnknownContentTypeException;
 
 import java.time.Duration;
 
@@ -61,6 +63,11 @@ public class GraderClient {
             // Connection refused, connect timeout, read timeout: the grader may be restarting. Try again later.
             throw new GraderException("GRADER_UNREACHABLE", true, "Grader unreachable: " + e.getMessage(), e);
         } catch (RestClientException e) {
+            if (e instanceof UnknownContentTypeException u && u.getContentType() != null
+                    && u.getContentType().isCompatibleWith(MediaType.TEXT_HTML)) {
+                // The grader never sends HTML: this is its host's "starting up" page.
+                throw new GraderException("GRADER_UNREACHABLE", true, "Grader host answered with an HTML page", e);
+            }
             throw new GraderException("INVALID_RESPONSE", true, "Grader returned unparseable JSON: " + e.getMessage(), e);
         }
     }

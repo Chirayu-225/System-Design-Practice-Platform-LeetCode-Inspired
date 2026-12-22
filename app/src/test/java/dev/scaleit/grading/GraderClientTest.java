@@ -1,13 +1,18 @@
 package dev.scaleit.grading;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,6 +51,38 @@ class GraderClientTest {
         assertTrue(e.retryable());
         assertEquals(Duration.ofSeconds(30), e.retryAfter());
         assertFalse(client.fromResponse(response(400, "", new HttpHeaders())).retryable());
+    }
+
+    /** A sleeping host can answer 200 with its own "starting" page: that is "not there yet", not a bad grade. */
+    @Test
+    void anHtmlPageInsteadOfAGradeMeansTheGraderIsNotUpYet() throws Exception {
+        HttpServer host = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        host.createContext("/", exchange -> {
+            byte[] page = "<html>Service waking up</html>".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add(HttpHeaders.CONTENT_TYPE, "text/html; charset=utf-8");
+            exchange.sendResponseHeaders(200, page.length);
+            exchange.getResponseBody().write(page);
+            exchange.close();
+        });
+        host.start();
+        try {
+            RestClient rest = RestClient.builder()
+                    .baseUrl("http://127.0.0.1:" + host.getAddress().getPort())
+                    .requestFactory(new SimpleClientHttpRequestFactory())
+                    .build();
+            GraderProperties props = new GraderProperties("unused", "a-strong-random-token-123", Duration.ofSeconds(1),
+                    Duration.ofSeconds(1), Duration.ofSeconds(3), Duration.ofSeconds(13), 1, 1,
+                    Duration.ZERO, Duration.ZERO, Duration.ofSeconds(1), Duration.ZERO);
+            GraderClient real = new GraderClient(rest, props, new ObjectMapper());
+
+            GraderException e = assertThrows(GraderException.class,
+                    () -> real.draftProblem(
+                    new DraftProblemRequest("SDE", "LEARNER", "queues", List.of(), List.of()), "test"));
+            assertEquals("GRADER_UNREACHABLE", e.code());
+            assertTrue(e.retryable());
+        } finally {
+            host.stop(0);
+        }
     }
 
     @Test

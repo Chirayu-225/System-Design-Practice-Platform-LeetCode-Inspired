@@ -1,0 +1,15 @@
+# Both images are built from the repository root. Keep secrets, local builds and history out.
+.git
+.env
+**/.env
+**/.venv
+**/venv
+**/target
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+grader/evals/results
+.claude
+.vscode
+.idea
+docs

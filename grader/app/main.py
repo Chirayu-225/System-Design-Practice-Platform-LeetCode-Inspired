@@ -51,7 +51,8 @@ async def lifespan(app: FastAPI):
         yield
 
 
-app = FastAPI(title="ScaleIT grader", lifespan=lifespan)
+# No /docs or /openapi.json: a hosted grader is reachable from the internet and only Spring calls it.
+app = FastAPI(title="ScaleIT grader", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
 
 @app.middleware("http")

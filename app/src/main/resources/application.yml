@@ -34,8 +34,15 @@ server:
   # Only this machine can reach the app. On shared Wi-Fi, 0.0.0.0 would let anyone submit
   # answers that spend your API quota. Override with SERVER_ADDRESS only if you mean it.
   address: ${SERVER_ADDRESS:127.0.0.1}
-  port: 8080
+  # Hosts such as Render say where to listen in PORT.
+  port: ${PORT:8080}
   shutdown: graceful
+  # Never rebuild the request's client address or scheme from X-Forwarded-* (clients can send those).
+  # See scaleit.proxy.client-ip-header for the one header we do trust.
+  forward-headers-strategy: none
+  tomcat:
+    # Relative Location headers, so redirects stay on https behind a TLS-terminating proxy.
+    use-relative-redirects: true
   servlet:
     session:
       timeout: 8h
@@ -62,12 +69,22 @@ grader:
   backoff-base: 5s
   backoff-max: 5m
   poll-interval: PT1S   # ISO-8601 duration (read by @Scheduled)
+  # Least wait before retrying when the grader itself did not answer (down, or a sleeping host waking up,
+  # which takes about a minute). (max-tries - 1) x this must stay well above that wake-up time.
+  wake-retry-delay: 20s
 
 scaleit:
   submissions:
     per-client: 6       # submissions per window per user
     window: 1m
     max-backlog: 20     # refuse new submissions while this many jobs are queued or running
+    # New gradings accepted per UTC day, all users together: protects the AI quota. 0 = no limit.
+    daily-limit: ${GRADING_DAILY_LIMIT:0}
+  proxy:
+    # Name of a header that the hosting proxy always overwrites with the real client address
+    # (Render, behind Cloudflare: CF-Connecting-IP). Empty = use the socket address.
+    # Set it ONLY behind such a proxy; otherwise any client can pick its own address.
+    client-ip-header: ${CLIENT_IP_HEADER:}
   auth:
     # Optional first admin (review queue, import, AI generator). Created on startup if missing.
     admin-username: ${ADMIN_USERNAME:}
@@ -93,6 +110,11 @@ management:
   endpoint:
     health:
       show-details: always
+      group:
+        # /actuator/health/live is what the host polls: only "this app is answering". It must not call the
+        # grader (that would fail while it sleeps, and keep waking it) or depend on anything remote.
+        live:
+          include: ping
   metrics:
     distribution:
       percentiles-histogram:

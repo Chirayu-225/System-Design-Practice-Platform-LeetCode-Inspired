@@ -127,6 +127,36 @@ class GradingFlowIT extends IntegrationTestBase {
         verify(grader, times(2)).grade(any(), anyString());
     }
 
+    /**
+     * A free host sleeps the grader and needs about a minute to wake it. Meanwhile calls fail at once, so the
+     * scheduled waits alone must span that minute before the tries run out. The test reads each wait from the
+     * job row and then skips it, so it doesn't have to sit through them.
+     */
+    @Test
+    void aGradingSentWhileTheGraderIsWakingUpSucceeds() throws Exception {
+        String[] wakingUp = {"GRADER_HTTP_502", "GRADER_UNREACHABLE"};
+        when(grader.grade(any(), anyString()))
+                .thenThrow(new GraderException(wakingUp[0], true, "bad gateway"))
+                .thenThrow(new GraderException(wakingUp[1], true, "connection refused"))
+                .thenReturn(grade(LIBRARY_SCORES));
+        when(grader.improve(any(), anyString())).thenReturn(IMPROVEMENT);
+        long id = grading.submit(problem(LIBRARY), ANSWER, UUID.randomUUID()).getId();
+
+        for (int failure = 1; failure <= wakingUp.length; failure++) {
+            int expectedTries = failure;
+            await(id, a -> "QUEUED".equals(job(id, JobKind.GRADE).get("status")) && tries(id, JobKind.GRADE) == expectedTries);
+            double wait = jdbc.queryForObject("SELECT extract(epoch FROM next_run_at - now()) FROM grading_job "
+                    + "WHERE attempt_id = ? AND kind = 'GRADE'", Double.class, id);
+            // Production has 5 tries, so 4 waits of at least 20s: over 60s even if every call fails instantly.
+            assertTrue(wait > 18, "retry " + failure + " scheduled after only " + wait + "s");
+            jdbc.update("UPDATE grading_job SET next_run_at = now() WHERE attempt_id = ? AND kind = 'GRADE'", id);
+        }
+
+        Attempt done = await(id, GradingFlowIT::finished);
+        assertTrue(done.isGraded());
+        assertEquals(3, tries(id, JobKind.GRADE));
+    }
+
     @Test
     void invalidModelOutputIsRetried() throws Exception {
         when(grader.grade(any(), anyString()))

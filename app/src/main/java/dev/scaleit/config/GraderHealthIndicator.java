@@ -37,7 +37,9 @@ public class GraderHealthIndicator implements HealthIndicator {
             Map<String, Object> body = client.get().uri("/health").retrieve().body(Map.class);
             return Health.up().withDetails(body == null ? Map.of() : body).build();
         } catch (Exception e) {
-            return Health.down().withDetail("error", e.getClass().getSimpleName()).build();
+            // UNKNOWN, not DOWN: a sleeping or restarting grader must not make this app unhealthy
+            // (UP outranks UNKNOWN, so the overall status stays UP). Jobs wait and retry.
+            return Health.unknown().withDetail("error", e.getClass().getSimpleName()).build();
         }
     }
 }

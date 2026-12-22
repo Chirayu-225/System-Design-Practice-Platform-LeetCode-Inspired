@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.Set;
 
 /**
  * Executes one claimed job. The shape of every job is the same:
@@ -40,6 +41,10 @@ import java.time.Duration;
 public class JobRunner {
 
     private static final Logger log = LoggerFactory.getLogger(JobRunner.class);
+
+    /** Failures that come from the grader's host, not the grader: it is down, restarting or waking up. */
+    private static final Set<String> GRADER_NOT_ANSWERING = Set.of("GRADER_UNREACHABLE", "GRADER_HTTP_429",
+            "GRADER_HTTP_502", "GRADER_HTTP_503", "GRADER_HTTP_504");
 
     private final AttemptRepository attempts;
     private final DimensionScoreRepository dimensionScores;
@@ -169,6 +174,9 @@ public class JobRunner {
         metrics.jobFailed(job.kind(), e.code());
         if (e.retryable() && job.tries() < job.maxTries()) {
             Duration delay = Backoff.delay(job.tries(), props.backoffBase(), props.backoffMax(), e.retryAfter());
+            if (GRADER_NOT_ANSWERING.contains(e.code()) && delay.compareTo(props.wakeRetryDelay()) < 0) {
+                delay = props.wakeRetryDelay(); // don't use up every try while the grader is still starting
+            }
             if (!queue.retryLater(job, delay, e.getMessage())) {
                 log.warn("Lease lost before rescheduling; the new owner will handle it");
                 return "lease_lost";

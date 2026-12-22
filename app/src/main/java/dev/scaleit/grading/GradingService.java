@@ -10,6 +10,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,6 +25,10 @@ public class GradingService {
 
     /** Too much work is already queued: refuse new work now rather than fail it later. */
     public static class OverloadedException extends RuntimeException {
+    }
+
+    /** Today's gradings (all users together) are used up. */
+    public static class DailyLimitException extends RuntimeException {
     }
 
     private final AttemptRepository attempts;
@@ -61,6 +67,14 @@ public class GradingService {
         }
         if (queue.countOpen() >= submissionProps.maxBacklog()) {
             throw new OverloadedException();
+        }
+        if (submissionProps.dailyLimit() > 0) {
+            // Counted from the attempt table, so the limit survives restarts and sleeping hosts.
+            attempts.lockDailyQuota();
+            if (attempts.countByCreatedAtGreaterThanEqual(Instant.now().truncatedTo(ChronoUnit.DAYS))
+                    >= submissionProps.dailyLimit()) {
+                throw new DailyLimitException();
+            }
         }
         Attempt attempt = attempts.saveAndFlush(new Attempt(problem, answer, idempotencyKey, userId));
         queue.enqueue(attempt.getId(), JobKind.GRADE, graderProps.maxTries());

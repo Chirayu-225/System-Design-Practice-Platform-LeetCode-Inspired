@@ -27,7 +27,9 @@ public record GraderProperties(
         int maxTries,
         Duration backoffBase,
         Duration backoffMax,
-        Duration pollInterval) {
+        Duration pollInterval,
+        /* Least delay before a retry when the grader did not answer at all (e.g. waking from sleep). */
+        Duration wakeRetryDelay) {
 
     static final Set<String> WEAK_TOKENS = Set.of("dev-secret-change-me", "change-me", "changeme", "secret");
 
@@ -49,6 +51,7 @@ public record GraderProperties(
         require(maxTries >= 1 && maxTries <= 20, "grader.max-tries must be 1..20");
         require(!backoffBase.isNegative() && backoffMax.compareTo(backoffBase) >= 0,
                 "grader.backoff-max must be >= grader.backoff-base");
+        require(wakeRetryDelay != null && !wakeRetryDelay.isNegative(), "grader.wake-retry-delay must be >= 0");
     }
 
     private static void require(boolean ok, String message) {

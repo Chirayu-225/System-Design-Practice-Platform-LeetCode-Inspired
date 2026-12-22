@@ -6,6 +6,8 @@ import dev.scaleit.domain.AppUser;
 import dev.scaleit.domain.Role;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -17,6 +19,8 @@ import java.util.Optional;
 
 @Controller
 public class AuthController {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
     private final UserService users;
     private final AuthProperties props;
@@ -49,6 +53,8 @@ public class AuthController {
             return loginError(model, username, next, "Too many failed sign-ins. Wait 15 minutes and try again.");
         }
         if (user.isEmpty()) {
+            // The address is what throttling counts: after deploying, this shows the proxy setup is right.
+            log.info("Failed sign-in from {}", request.getRemoteAddr());
             // Same message whether the username exists or not.
             response.setStatus(HttpStatus.UNAUTHORIZED.value());
             return loginError(model, username, next, "Wrong username or password.");

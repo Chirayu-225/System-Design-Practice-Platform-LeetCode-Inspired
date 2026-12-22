@@ -78,3 +78,50 @@ jobs:
       - name: pytest
         working-directory: grader
         run: python -m pytest -q
+
+  docker:
+    name: Docker images (build and smoke test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: scaleit
+          POSTGRES_PASSWORD: scaleit
+          POSTGRES_DB: scaleit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U scaleit -d scaleit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the grader image
+        run: docker build -f grader/Dockerfile -t scaleit-grader .
+      - name: Build the app image
+        run: docker build -f app/Dockerfile -t scaleit-app .
+      # Both run with Render free's 512 MB. Stub mode and a throwaway token: no keys, no quota.
+      - name: Start the grader
+        run: |
+          docker run -d --name grader --network host --memory 512m --memory-swap 512m \
+            -e PORT=10000 -e GRADER_MODE=stub -e GRADER_TOKEN=ci-only-token-not-a-secret scaleit-grader
+          curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:10000/health
+      - name: Start the app and check it is healthy
+        run: |
+          docker run -d --name app --network host --memory 512m --memory-swap 512m --cpus 0.5 \
+            -e PORT=10001 -e DB_URL=jdbc:postgresql://127.0.0.1:5432/scaleit -e DB_USER=scaleit -e DB_PASSWORD=scaleit \
+            -e GRADER_URL=http://127.0.0.1:10000 -e GRADER_TOKEN=ci-only-token-not-a-secret scaleit-app
+          curl --fail --silent --show-error --retry 90 --retry-delay 2 --retry-all-errors http://127.0.0.1:10001/actuator/health/live
+          echo
+          curl --fail --silent --show-error http://127.0.0.1:10001/problems > /dev/null
+          docker logs app 2>&1 | grep -E "Started ScaleItApplication|Problem seed:"
+          docker stats --no-stream app grader
+          test "$(docker inspect -f '{{.State.OOMKilled}} {{.State.Running}}' app)" = "false true"
+      - name: Container logs on failure
+        if: failure()
+        run: |
+          docker logs grader || true
+          docker logs app || true

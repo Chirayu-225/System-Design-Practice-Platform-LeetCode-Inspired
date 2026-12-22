@@ -1,0 +1,66 @@
+# Render Blueprint: two free Docker web services in Singapore. The database is Neon (outside Render).
+# Every "sync: false" value is typed into the Render dashboard; see DEPLOY.md. No secrets in this file.
+services:
+  - type: web
+    name: scaleit-app
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./app/Dockerfile
+    dockerContext: .
+    # Answers without touching the grader or the database.
+    healthCheckPath: /actuator/health/live
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: GRADER_URL
+        sync: false
+      - key: GRADER_TOKEN
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: AUTH_ENABLED
+        value: "true"
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      # Render traffic arrives through Cloudflare, which overwrites this header with the visitor's address.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      - key: GRADING_DAILY_LIMIT
+        value: "50"
+      - key: REGISTRATION_OPEN
+        value: "true"
+
+  - type: web
+    name: scaleit-grader
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./grader/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: GRADER_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GRADER_MODE
+        value: llm
+      - key: LLM_PROVIDERS
+        value: gemini,groq
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: REWRITE_BELOW
+        value: "8.0"

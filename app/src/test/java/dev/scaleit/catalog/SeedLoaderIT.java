@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** The startup seed loader on a real Postgres: the shipped files, idempotence, bad items and edited problems. */
 class SeedLoaderIT extends IntegrationTestBase {
 
-    private static final int SHIPPED_PROBLEMS = 48;
+    private static final int SHIPPED_PROBLEMS = 60;
 
     @Autowired
     SeedLoader loader;
@@ -45,7 +45,7 @@ class SeedLoaderIT extends IntegrationTestBase {
     void readShippedFiles() throws IOException {
         shippedSlugs = new ArrayList<>();
         for (String file : List.of("01-sde-senior", "02-dbms", "03-ai-engineering-a", "04-ai-engineering-b",
-                "05-ai-security-a", "06-ai-security-b")) {
+                "05-ai-security-a", "06-ai-security-b", "07-sde-generated")) {
             try (var in = getClass().getResourceAsStream("/seed/problems/" + file + ".json")) {
                 assertNotNull(in, file);
                 ArrayNode items = (ArrayNode) json.readTree(in);
@@ -93,7 +93,7 @@ class SeedLoaderIT extends IntegrationTestBase {
         assertTrue(report.skipped().isEmpty(), "skipped: " + report.skipped());
         assertEquals(before + SHIPPED_PROBLEMS, published(), "they are on the board straight away");
         assertEquals(SHIPPED_PROBLEMS, catalog.search(new ProblemQuery(null, null, null, null, null, 1), null).total() - before,
-                "board total grows by 48");
+                "board total grows by 60");
 
         for (String slug : shippedSlugs) {
             Problem p = problems.findBySlug(slug).orElseThrow(() -> new AssertionError("missing " + slug));

@@ -1,0 +1,546 @@
+[
+  {
+    "slug": "pastebin-style-text-sharing-service",
+    "title": "Pastebin-style Text Sharing Service",
+    "category": "SDE",
+    "level": "LEARNER",
+    "tags": [
+      "api-design",
+      "caching",
+      "schema-design",
+      "storage"
+    ],
+    "prompt": "You are tasked with designing a simplified version of a Pastebin-style service. Users should be able to share text snippets by creating a 'paste' and receiving a short, unique URL. Anyone with the URL can view the paste's content.\n\n**Functional Requirements:**\n1.  **Create Paste**: A user provides a text snippet (up to 1MB) and optionally an expiry duration (e.g., 1 hour, 1 day, never). The service returns a short, unique URL (e.g., `https://paste.ly/abcde`).\n2.  **View Paste**: Given a short URL, the service retrieves and displays the original text content. If the paste has expired or doesn't exist, an appropriate error should be returned.\n\n**Non-functional Requirements:**\n*   **Scale**: The service is expected to handle up to 1,000 paste creations per second and 10,000 paste views per second.\n*   **Data Volume**: The average paste size is 1KB, with a maximum of 1MB. Assume pastes are retained for at least a day, leading to significant data storage.\n*   **Latency**: \n    *   Create Paste: < 200ms\n    *   View Paste: < 100ms\n*   **Availability**: High availability for viewing pastes is crucial.\n\n**Task:**\nDesign the core components of this service. Your design should include:\n*   High-level architecture diagram.\n*   API endpoints for creating and viewing pastes.\n*   Database schema for storing paste metadata.\n*   A strategy for generating short, unique URLs.\n*   How you would store the actual paste content.\n*   How expired pastes are handled.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 2,
+        "data_model": 4,
+        "scalability": 3,
+        "architecture": 4,
+        "requirements": 3,
+        "reliability_security": 1
+      },
+      "mustHave": [
+        "Clear API endpoints for `POST /pastes` (create) and `GET /pastes/{short_url}` (view).",
+        "A database schema including `short_url`, `content_identifier` (e.g., S3 key), and `expiry_time`.",
+        "A mechanism for generating unique short URLs (e.g., base62 encoding of a unique ID, or random string with collision check).",
+        "Separate storage for large paste content (e.g., object storage like S3, or a dedicated content store) distinct from the metadata database.",
+        "A method to handle paste expiry (e.g., a background job that scans and deletes, or using database TTL features)."
+      ],
+      "redFlags": [
+        "Storing the full paste content (up to 1MB) directly in a single column of a traditional relational database without considering performance or storage limits.",
+        "No mechanism to ensure short URL uniqueness or handle collisions.",
+        "Ignoring the read-heavy nature of the workload (e.g., not considering indexing on `short_url`).",
+        "No plan for deleting expired pastes, leading to unbounded storage growth."
+      ],
+      "tradeoffs": [
+        "Storing paste content: directly in the database vs. object storage (e.g., S3).",
+        "Short URL generation: sequential ID + encoding vs. random string with collision detection.",
+        "Expiry handling: background cleanup job vs. database-level TTL (if supported)."
+      ],
+      "expectations": "A learner-level design should clearly define the core API, data model, and primary storage mechanisms. It should demonstrate an understanding of how to handle large content and unique identifiers. Advanced topics like caching, sharding, or multi-region deployments are not expected."
+    }
+  },
+  {
+    "slug": "email-and-sms-reminder-scheduler",
+    "title": "Email and SMS Reminder Scheduler",
+    "category": "SDE",
+    "level": "LEARNER",
+    "tags": [
+      "api-design",
+      "idempotency",
+      "observability",
+      "queues"
+    ],
+    "prompt": "You are building a reminder service for a consumer app. The system must allow registered users (up to 1 million active users) to schedule an email or SMS reminder to be sent at a specific future timestamp (any time within the next 30 days). Each user can create up to 5 reminders per day, resulting in roughly 5 million reminders per day (≈58 QPS of scheduling requests). The service must:\n\n* Expose a REST API to create, cancel, and query reminders. API latency should be ≤200 ms for 99th‑percentile requests.\n* Persist reminder data reliably for at least 30 days.\n* Deliver the reminder as close as possible to the scheduled time, with a maximum deviation of 5 minutes.\n* Prevent duplicate deliveries (\"effectively once\": at-least-once delivery combined with idempotent deduplication, because true exactly-once is not achievable across a third-party provider) even in the presence of retries, network glitches, or provider failures. If delivery fails, retry up to 3 times with exponential back‑off (e.g., 1 min, 2 min, 4 min).\n* Respect provider rate limits (e.g., 100 SMS/second and 500 emails/second per provider account) and avoid overwhelming them.\n* Provide basic observability: metrics for scheduled reminders, successful deliveries, failures, and latency; alerts for delivery failure spikes.\n* Operate within a single AWS region and handle a peak load of 200 QPS for scheduling and 500 deliveries per second.\n\nDesign the system. Include API definitions, data model, storage choice, background processing architecture, retry and idempotency mechanisms, and how you would monitor and scale the service.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 2,
+        "data_model": 2,
+        "scalability": 2,
+        "architecture": 3,
+        "requirements": 3,
+        "reliability_security": 3
+      },
+      "mustHave": [
+        "API endpoint definitions for create, cancel, and query with request/response schemas",
+        "A persistent data model (e.g., table schema) that stores user_id, reminder_id, channel (email/SMS), scheduled_time, payload, status, and idempotency key",
+        "Choice of storage (e.g., relational DB) with justification for durability and query patterns",
+        "Background worker design (e.g., queue + worker pool) that polls for due reminders and invokes third‑party providers",
+        "Effectively-once delivery strategy: at-least-once delivery plus an idempotency key stored with each reminder and deduplication at the provider or worker level",
+        "Retry policy implementation with exponential back‑off and a max‑retry count",
+        "Rate‑limit handling for email/SMS providers (bucket‑token or leaky‑bucket)",
+        "Observability plan: metrics, logs, and alerts for scheduling latency, delivery success/failure, and retry counts"
+      ],
+      "redFlags": [
+        "Missing an idempotency key or deduplication step, leading to possible duplicate reminders",
+        "No retry/back‑off logic; failures are dropped silently",
+        "Ignoring provider rate limits, which could cause throttling or bans",
+        "Storing sensitive user data (e.g., phone numbers) without encryption or access control",
+        "Providing only a fire‑and‑forget API without guaranteeing delivery timing"
+      ],
+      "tradeoffs": [
+        "Relational DB vs. NoSQL store for reminder persistence",
+        "Using a managed message queue (e.g., SQS) vs. a simple cron‑based scheduler",
+        "Relying on third‑party email/SMS APIs directly vs. routing through an internal proxy for rate‑limit enforcement",
+        "Single‑region deployment vs. multi‑region active‑active (not required for LEARNER)",
+        "At‑least‑once delivery with downstream deduplication vs. true exactly‑once semantics"
+      ],
+      "expectations": "A LEARNER‑level answer should cover a complete end‑to‑end design: API, data model, storage, worker/queue architecture, retry and idempotency, and basic monitoring. Deep distributed‑systems concepts (e.g., consensus protocols, multi‑region replication) are not required."
+    }
+  },
+  {
+    "slug": "image-hosting-and-thumbnail-generation-service",
+    "title": "Image Hosting and Thumbnail Generation Service",
+    "category": "SDE",
+    "level": "LEARNER",
+    "tags": [
+      "api-design",
+      "caching",
+      "queues",
+      "storage"
+    ],
+    "prompt": "A popular social media platform needs a new service to handle user-uploaded images, such as profile pictures and post attachments. This service must reliably store original images, generate various thumbnail sizes, and serve them efficiently to users.\n\n**Functional Requirements:**\n1.  **Image Upload**: Users must be able to upload images (JPEG, PNG, GIF formats). The system should accept images up to 10MB in size.\n2.  **Thumbnail Generation**: For each uploaded image, the system must automatically generate three standard thumbnail sizes: 100x100 pixels, 400x400 pixels, and 800x800 pixels. These thumbnails should be cropped and scaled appropriately.\n3.  **Image Retrieval**: Users should be able to retrieve the original image or any of its generated thumbnails using a unique identifier.\n\n**Non-Functional Requirements:**\n1.  **Upload Latency**: The API response for an image upload should be fast, ideally under 500ms, indicating that the image has been accepted for processing.\n2.  **Serving Latency**: Retrieval of images and thumbnails should be fast, targeting under 100ms for typical user requests.\n3.  **Availability**: The service should be highly available (e.g., 99.9% uptime).\n4.  **Durability**: Uploaded images and their thumbnails must be durably stored and not lost.\n5.  **Scale**: The system is expected to handle approximately 1,000 new image uploads per day. Each original image averages 2MB. Image and thumbnail retrievals are expected to be around 100,000 requests per day.\n6.  **Storage**: Assume an average of 3 thumbnail sizes per image, each roughly 10-20% of the original image size.\n\n**Task:**\nDesign the core components of this Image Hosting and Thumbnail Generation Service. Describe the API endpoints, the data flow from upload to serving, and how you would store the images and their metadata. Focus on the architectural choices that meet the specified functional and non-functional requirements, especially regarding asynchronous processing and efficient storage/retrieval.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 2,
+        "data_model": 3,
+        "scalability": 3,
+        "architecture": 5,
+        "requirements": 3,
+        "reliability_security": 2
+      },
+      "mustHave": [
+        "Clear API endpoints for image upload (e.g., POST /images) and retrieval (e.g., GET /images/{id}, GET /images/{id}/thumbnail/{size}).",
+        "Utilize object storage (e.g., AWS S3, Google Cloud Storage) for storing original images and all generated thumbnails.",
+        "Implement asynchronous processing for thumbnail generation using a message queue (e.g., Kafka, RabbitMQ, SQS) and dedicated worker services.",
+        "A database (SQL or NoSQL) to store image metadata, including unique image IDs, user IDs, original image URL/path, and URLs/paths for each thumbnail size.",
+        "A clear data flow: User uploads image -> API Gateway/Service -> stores original in object storage -> sends message to queue -> worker processes image -> stores thumbnails in object storage -> updates metadata in database.",
+        "Use of a Content Delivery Network (CDN) for serving images and thumbnails to reduce latency and offload origin servers."
+      ],
+      "redFlags": [
+        "**Storing large binary image data directly in a relational database**: This is inefficient and can lead to performance issues and database bloat.",
+        "**Synchronous thumbnail generation**: Blocking the upload API call until all thumbnails are generated, which violates the upload latency requirement.",
+        "**Not using object storage**: Suggesting storing images on local disk of application servers or in a traditional file system without distributed storage considerations.",
+        "**Lack of error handling for image processing**: No mention of how to handle failed thumbnail generation or corrupted uploads.",
+        "**Exposing internal storage paths**: Directly returning internal object storage paths or server file paths to clients without proper abstraction or CDN."
+      ],
+      "tradeoffs": [
+        "**Direct upload to object storage vs. through backend service**: Discussing the pros (reduced backend load, faster upload) and cons (more complex client-side logic, security implications) of generating a pre-signed URL for direct client-to-S3 upload versus proxying through the backend.",
+        "**Synchronous vs. Asynchronous thumbnail generation**: Explaining why asynchronous processing is crucial for meeting upload latency requirements and improving user experience, even if it adds complexity.",
+        "**Database choice for metadata**: Weighing the benefits of relational databases (strong consistency, complex queries) against NoSQL databases (scalability, flexible schema) for image metadata."
+      ],
+      "expectations": "A LEARNER should present a clear, basic design covering the core components for image upload, asynchronous processing, and efficient serving. They should demonstrate understanding of object storage, message queues, and basic API design. While basic scalability and reliability are expected, advanced topics like multi-region deployments, complex consistency models, or advanced security measures are not required."
+    }
+  },
+  {
+    "slug": "global-high-score-leaderboard-service",
+    "title": "Global High-Score Leaderboard Service",
+    "category": "SDE",
+    "level": "LEARNER",
+    "tags": [
+      "api-design",
+      "caching",
+      "schema-design"
+    ],
+    "prompt": "Imagine you are designing a global leaderboard service for a popular mobile game. The game has millions of daily active players who frequently submit scores. Players want to see their rank and the top players globally.\n\n**Functional Requirements:**\n1.  **Submit Score:** Players can submit their game score. A higher score is always better. If a player submits a new score, it should replace their previous best score.\n2.  **Get Top N:** Retrieve the top 100 players globally, along with their scores.\n3.  **Get Player Rank:** Retrieve a specific player's current rank and their score.\n\n**Non-Functional Requirements:**\n*   **Scale:** The game has up to 10 million daily active users.\n*   **Throughput:** Expect around 500 score updates per second during peak times. Leaderboard reads (top N and individual rank) can reach 2000 queries per second.\n*   **Latency:** Score submissions should complete within 100ms. Leaderboard queries should respond within 200ms.\n*   **Availability:** The service must be highly available, as players expect to see their scores and ranks at all times.\n*   **Consistency:** While immediate consistency for leaderboard reads is ideal, a slight delay (e.g., a few seconds) for leaderboard updates to reflect in the top N or player rank is acceptable, as long as the player's *own* submitted score is eventually reflected correctly.\n\n**Task:**\nDesign the core components of this leaderboard service. Focus on:\n*   **API Endpoints:** Define the RESTful API for score submission and leaderboard queries.\n*   **Data Model:** How would you store player scores and related information?\n*   **Core Architecture:** What services and databases would you use, and how would they interact?\n*   **Scalability Considerations:** How would your design handle the specified throughput and user base?",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 3,
+        "data_model": 4,
+        "scalability": 4,
+        "architecture": 4,
+        "requirements": 3,
+        "reliability_security": 2
+      },
+      "mustHave": [
+        "Clearly defined API endpoints for score submission (e.g., POST /scores) and leaderboard queries (e.g., GET /leaderboard/topN, GET /leaderboard/{playerId}/rank).",
+        "Data model including playerId, score, and potentially a timestamp for tie-breaking.",
+        "Use of a data store optimized for sorted data and range queries (e.g., Redis Sorted Set, or a database with appropriate indexing like a B-tree on score).",
+        "Mechanism to efficiently retrieve the top N players (e.g., ZREVRANGE in Redis, ORDER BY ... LIMIT in SQL).",
+        "Mechanism to efficiently retrieve a player's rank (e.g., ZREVRANK in Redis, or a rank function/indexed query in SQL).",
+        "Consideration of caching for frequently accessed data like the top N leaderboard.",
+        "Basic architectural diagram showing client, API gateway/load balancer, application service, and data store."
+      ],
+      "redFlags": [
+        "Proposing a simple relational database table without discussing indexing strategies for rank queries on millions of rows.",
+        "Calculating a player's rank by iterating through or scanning a large portion of the dataset on every request.",
+        "No consideration for read or write scaling, assuming a single server can handle all traffic.",
+        "Ignoring the specified latency requirements for API calls.",
+        "Storing only the current score without a mechanism to update it (e.g., always adding new scores instead of replacing the best)."
+      ],
+      "tradeoffs": [
+        "Choice between a specialized in-memory data store (like Redis) for performance vs. a persistent database (SQL/NoSQL) for durability and complex queries.",
+        "Consistency model for leaderboard reads (strong vs. eventual consistency, and its impact on user experience).",
+        "Strategy for handling score updates (e.g., direct write to sorted store vs. queueing for asynchronous processing).",
+        "Tie-breaking logic (e.g., by submission time, player ID, or not explicitly handled)."
+      ],
+      "expectations": "A LEARNER should provide a clear, coherent design covering the core components, data model, and API. They should demonstrate an understanding of how to store and query sorted data efficiently for millions of entries. Advanced distributed systems techniques like complex sharding strategies beyond basic partitioning, multi-region deployments, or sophisticated consistency protocols are not expected."
+    }
+  },
+  {
+    "slug": "autocomplete-search-service",
+    "title": "Autocomplete Search Service",
+    "category": "SDE",
+    "level": "LEARNER",
+    "tags": [
+      "api-design",
+      "caching",
+      "indexing",
+      "search"
+    ],
+    "prompt": "Your team is building an autocomplete service for an e-commerce platform. When users type into the search bar, the system should suggest relevant and popular search terms or product names in real-time. This feature is critical for user experience and conversion rates.\n\n## Functional Requirements:\n\n1.  **Prefix Matching:** Given a user-typed prefix (e.g., \"lap\"), the service should return a list of suggested terms that start with that prefix (e.g., \"laptop\", \"laptops for gaming\", \"lap desk\").\n2.  **Popularity Ranking:** Suggestions must be ranked by their overall popularity. More frequently searched or selected terms should appear higher in the list.\n3.  **Case-Insensitivity:** Matching should be case-insensitive (e.g., \"LAP\" should match \"laptop\").\n4.  **Term Management:** The system must allow for adding new search terms and updating the popularity of existing terms.\n\n## Non-Functional Requirements:\n\n1.  **Latency:** Suggestions must be returned to the user within **100 milliseconds** for 99% of requests.\n2.  **Scale:** The service needs to handle approximately **10,000 QPS** for autocomplete requests during peak hours.\n3.  **Data Volume:** The platform has about **5 million unique search terms**, with an average length of 20 characters. This number is expected to grow.\n4.  **Data Freshness:**\n    *   New search terms should be available for suggestions within **5 minutes** of being added.\n    *   Popularity scores can be updated less frequently, e.g., hourly or daily, based on user search logs.\n5.  **Availability:** The service should be highly available (e.g., 99.9%).\n\n## Task:\n\nDesign the core components of this autocomplete service. Focus on:\n*   **API Design:** How would users interact with your service?\n*   **Data Structures:** What data structures would you use to store and efficiently query the search terms and their popularity?\n*   **System Architecture:** Outline the main components and how they interact.\n*   **Scalability Considerations:** How would your design handle the specified QPS and data volume?\n*   **Popularity Updates:** How would you manage and apply popularity updates without impacting read latency?",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 3,
+        "data_model": 5,
+        "scalability": 3,
+        "architecture": 4,
+        "requirements": 4,
+        "reliability_security": 1
+      },
+      "mustHave": [
+        "A clear API endpoint for fetching suggestions based on a prefix (e.g., GET /autocomplete?prefix=...).",
+        "Use of an efficient prefix-search data structure (e.g., Trie, Ternary Search Tree) to store terms in memory for low-latency lookups.",
+        "Mechanism to store and retrieve popularity scores associated with each term.",
+        "A data persistence layer (e.g., a database) for the full list of terms and their popularity.",
+        "A strategy for updating the in-memory data structure with new terms and refreshed popularity scores (e.g., periodic rebuild, background worker).",
+        "Consideration of caching frequently requested prefixes/suggestions to reduce load and improve latency."
+      ],
+      "redFlags": [
+        "Proposing a simple SQL `LIKE 'prefix%'` query on a large database table for every autocomplete request.",
+        "Ignoring the 100ms latency requirement or not addressing how to achieve it.",
+        "No clear mechanism for updating popularity or adding new terms to the system.",
+        "Not considering the memory footprint of the chosen data structures for 5 million terms.",
+        "Suggesting complex distributed indexing solutions (e.g., full Elasticsearch cluster) without justification for a LEARNER level problem."
+      ],
+      "tradeoffs": [
+        "Choice between different prefix-search data structures (Trie vs. Ternary Search Tree vs. suffix array/tree) and their memory/performance characteristics.",
+        "How popularity scores are stored and updated (e.g., in-memory with the Trie vs. separate data store, real-time vs. batch updates).",
+        "Strategy for handling case-insensitivity (e.g., normalize all terms to lowercase, store both cases).",
+        "Deployment strategy for the in-memory data structure (e.g., single large instance vs. multiple smaller instances, how to distribute updates)."
+      ],
+      "expectations": "A learner should demonstrate understanding of efficient prefix search data structures, basic API design, and how to handle popularity ranking. The design should be coherent and address the core latency and data freshness requirements without needing advanced distributed systems concepts."
+    }
+  },
+  {
+    "slug": "personalized-feed-delivery-system",
+    "title": "Personalized Feed Delivery System",
+    "category": "SDE",
+    "level": "EXPERIENCED",
+    "tags": [
+      "caching",
+      "queues",
+      "sharding"
+    ],
+    "prompt": "# Personalized Feed Delivery System\n\nYour team is tasked with designing the core feed delivery system for a rapidly growing social media platform. The platform allows users to create short text posts (up to 280 characters, optionally with a link or image reference) and follow other users. Each user has a personalized feed that displays posts from the users they follow, ordered by recency.\n\nThe platform has the following scale and performance requirements:\n\n*   **Total Users:** 500 million\n*   **Daily Active Users (DAU):** 100 million\n*   **Posts per day:** 100 million\n*   **Average Followers per User:** 100\n*   **High-Follower Accounts:** Approximately 10,000 accounts have over 100,000 followers, with some \"celebrity\" accounts having tens of millions.\n*   **Feed Read Latency:** P99 under 200ms\n*   **Post Write Latency:** P99 under 100ms\n*   **Availability:** High availability for both reads and writes.\n*   **Consistency:** Eventual consistency for feed updates is acceptable; a new post doesn't need to appear instantly in all followers' feeds, but should propagate within a few seconds.\n\n**Functional Requirements:**\n\n1.  **Post Creation:** Users can create new posts.\n2.  **Following:** Users can follow or unfollow other users.\n3.  **Feed Retrieval:** Users can retrieve their personalized feed, which is a paginated list of recent posts from all users they follow.\n\n**Your Task:**\n\nDesign the core architecture for this Personalized Feed Delivery System. Focus on the mechanisms for handling post creation and feed retrieval, especially considering the vast difference in follower counts between regular users and high-follower accounts.\n\nYour design should include:\n\n*   A high-level architectural diagram.\n*   Detailed data models for key entities (users, posts, follows, feeds).\n*   A strategy for handling the fan-out problem (how posts reach followers' feeds).\n*   Capacity estimations for storage and throughput for critical components.\n*   Discussion of key trade-offs and how your design addresses them.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 4,
+        "data_model": 4,
+        "scalability": 5,
+        "architecture": 5,
+        "requirements": 3,
+        "reliability_security": 3
+      },
+      "mustHave": [
+        "A hybrid fan-out strategy: fan-out on write for users with a moderate number of followers (e.g., <100k) and fan-out on read for high-follower/celebrity accounts.",
+        "Asynchronous processing for fan-out on write using a message queue (e.g., Kafka) to decouple post creation from feed delivery.",
+        "Separate data stores for user timelines (e.g., Cassandra for posts by a user) and follower inboxes (e.g., Redis for pre-generated feeds).",
+        "Capacity estimations for storage (e.g., inbox size, timeline size) and throughput (QPS for writes, reads, and fan-out workers).",
+        "A mechanism for aggregating posts from followed users for fan-out on read feeds, potentially involving caching or a dedicated feed service.",
+        "Data models for Users, Posts, Follows, and Feed Inboxes, considering efficient retrieval and storage."
+      ],
+      "redFlags": [
+        "Proposing a pure fan-out on read strategy for all users, which would lead to unmanageable read amplification for high-follower accounts.",
+        "Proposing a pure fan-out on write strategy for all users, resulting in extreme write amplification and storage costs for celebrity posts.",
+        "Synchronous fan-out: blocking post creation until all followers' feeds are updated, leading to high post write latency.",
+        "Ignoring the distinct challenges posed by high-follower accounts and applying a one-size-fits-all solution.",
+        "Lack of capacity planning or concrete numbers for storage/throughput, making the design abstract and unquantifiable."
+      ],
+      "tradeoffs": [
+        "Fan-out on write vs. fan-out on read: discussing the implications for write amplification, read amplification, storage costs, and latency.",
+        "Consistency model for feed updates: justifying eventual consistency for feed delivery over strong consistency.",
+        "Choice of data stores: comparing SQL vs. NoSQL (e.g., relational DB for user/follow data, wide-column/key-value for posts/feeds) and their suitability for different components.",
+        "Caching strategies: where to apply caching (e.g., feed results, popular posts) and associated invalidation challenges."
+      ],
+      "expectations": "An EXPERIENCED candidate should present a detailed architectural design, including specific data store choices and a clear hybrid fan-out strategy. They must demonstrate strong capacity planning skills and discuss explicit trade-offs with justifications. Handling of failure scenarios and system resilience should also be considered."
+    }
+  },
+  {
+    "slug": "scalable-video-ingestion-and-transcoding-service",
+    "title": "Scalable Video Ingestion and Transcoding Service",
+    "category": "SDE",
+    "level": "EXPERIENCED",
+    "tags": [
+      "idempotency",
+      "queues",
+      "storage"
+    ],
+    "prompt": "# Scalable Video Ingestion and Transcoding Service\n\nYour company is building a new platform for user-generated video content. Users will upload videos, which then need to be processed into various formats and resolutions for optimal playback across different devices (web, mobile, smart TVs). The platform is expected to grow rapidly.\n\n**Functional Requirements:**\n1.  **Video Upload:** Users must be able to upload video files from their devices. Files can range from a few megabytes to several gigabytes (average 500MB, up to 5GB).\n2.  **Transcoding:** Each uploaded video must be transcoded into a set of predefined formats and resolutions (e.g., 1080p, 720p, 480p, different bitrates).\n3.  **Storage:** Both the original raw video and all transcoded versions must be stored durably and be accessible for playback.\n4.  **Status Updates:** Users should be able to check the processing status of their videos and receive a notification (e.g., via webhook or push notification) once processing is complete.\n5.  **Playback:** Processed videos should be available for streaming.\n\n**Non-Functional Requirements:**\n1.  **Scalability:** The system must handle a peak ingestion rate of 1,000 videos per hour. This rate is expected to increase significantly over time.\n2.  **Availability:** The upload and processing pipeline must be highly available.\n3.  **Durability:** Once uploaded, videos must not be lost, and transcoded versions must be durably stored.\n4.  **Performance:**\n    *   Uploads should be responsive, even for large files.\n    *   Transcoding for an average 500MB video should complete within 5-10 minutes.\n5.  **Reliability:** The system should gracefully handle failures at any stage (upload, transcoding, storage) with appropriate retry mechanisms.\n\n**Task:**\nDesign the core architecture for this video ingestion and transcoding service. Focus on:\n*   The overall system architecture and key components.\n*   How large video files are uploaded efficiently and reliably.\n*   The workflow for transcoding, including how tasks are managed and processed in parallel.\n*   Mechanisms for handling failures and ensuring data durability.\n*   Considerations for scalability and performance.\n\nYou do not need to design the video playback/streaming service itself, but assume processed videos are made available for it.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 4,
+        "data_model": 3,
+        "scalability": 5,
+        "architecture": 5,
+        "requirements": 3,
+        "reliability_security": 4
+      },
+      "mustHave": [
+        "Client-side chunked/multipart upload mechanism for large files and resilience.",
+        "Use of object storage (e.g., S3-compatible) for both raw and transcoded video files.",
+        "Asynchronous processing pipeline leveraging a message queue (e.g., Kafka, SQS) to decouple upload from transcoding.",
+        "Stateless, horizontally scalable transcoding workers/service responsible for picking up tasks from the queue and performing video conversions.",
+        "A metadata database (SQL or NoSQL) to store video information, processing status, and links to stored files.",
+        "Idempotent transcoding tasks to safely handle retries and prevent duplicate work or inconsistent states.",
+        "Robust error handling and retry mechanisms at each stage, including dead-letter queues (DLQs) for unprocessable tasks."
+      ],
+      "redFlags": [
+        "Proposing synchronous transcoding where the upload request waits for transcoding to complete, leading to poor scalability and user experience.",
+        "Suggesting storing large video files directly within a traditional relational database, which is inefficient and costly.",
+        "Lack of any explicit error handling, retry mechanisms, or consideration for data durability in the event of component failures.",
+        "Ignoring authentication and authorization for upload requests, creating a significant security vulnerability.",
+        "Underestimating or failing to address the significant storage costs and scalability challenges associated with storing large volumes of video data."
+      ],
+      "tradeoffs": [
+        "Weighing direct-to-storage uploads (e.g., pre-signed URLs) versus proxying uploads through an API gateway, considering security, latency, and operational complexity.",
+        "Discussing polling versus webhooks/push notifications for status updates, considering client complexity, server load, and real-time requirements.",
+        "Choosing between a managed transcoding service (e.g., AWS Elemental MediaConvert, Google Cloud Transcoder) and self-hosted transcoding workers (e.g., FFmpeg on EC2/Kubernetes), considering cost, control, and operational overhead.",
+        "Deciding between a single processing queue versus multiple queues (e.g., for different priorities, video types, or transcoding profiles) to manage workload and SLAs."
+      ],
+      "expectations": "An EXPERIENCED candidate should design a robust, scalable, and fault-tolerant video processing pipeline, detailing the data flow, component interactions, and specific mechanisms for handling large files, asynchronous processing, and error recovery. They should demonstrate an understanding of distributed system challenges and capacity planning."
+    }
+  },
+  {
+    "slug": "reliable-distributed-job-scheduler",
+    "title": "Reliable Distributed Job Scheduler",
+    "category": "SDE",
+    "level": "EXPERIENCED",
+    "tags": [
+      "consistency",
+      "idempotency",
+      "queues",
+      "replication",
+      "storage"
+    ],
+    "prompt": "Your company needs a highly reliable and scalable distributed job scheduling service, similar to a distributed cron. This service will be used by various internal teams to automate tasks, ranging from daily data processing jobs to hourly report generation and minute-level health checks.\n\n**Functional Requirements:**\n1.  **Job Definition**: Users must be able to define jobs via an API, specifying:\n    *   A unique job ID.\n    *   A cron-like schedule (e.g., `0 * * * *` for hourly, `*/5 * * * *` for every 5 minutes).\n    *   The command/payload to execute (e.g., a URL to call, a message to a queue, a script name).\n    *   Maximum execution time (timeout).\n    *   Retry policy (number of retries, backoff strategy).\n2.  **Scheduling & Execution**:\n    *   Jobs must be executed by a pool of worker nodes.\n    *   Each scheduled job instance must be claimed by only one worker at a time and must take effect *effectively once* (at-least-once execution with safe retries, so duplicates are detectable and harmless).\n    *   The system must ensure that jobs are executed as close to their scheduled time as possible, ideally within a few seconds.\n3.  **Reliability**:\n    *   **Missed Schedules**: If the scheduler or workers are temporarily unavailable, any jobs whose scheduled time has passed during the outage must be identified and executed once the system recovers.\n    *   **Job Failures**: If a job execution fails (e.g., worker crashes, command returns an error), it should be retried according to its defined policy.\n    *   **System Failures**: The entire scheduling system must be highly available and resilient to failures of individual components (schedulers, workers, database).\n4.  **Observability**: Users should be able to query the status of past and current job executions (e.g., `RUNNING`, `SUCCESS`, `FAILED`, `SKIPPED`).\n\n**Non-functional Requirements:**\n*   **Scale**: The system needs to support up to 100,000 active jobs. On average, jobs run every 5 minutes, leading to an average execution rate of approximately 333 jobs per second, with bursts at round times such as the top of the hour. Some jobs might be short-lived (seconds), others long-running (up to 30 minutes).\n*   **Latency**: Jobs should start execution within 5 seconds of their scheduled time under normal load.\n*   **Availability**: 99.99% availability for job scheduling and execution.\n\n**Task:**\nDesign the core components of this distributed job scheduler. Focus on:\n*   The main architectural components and their interactions.\n*   The data models required for job definitions and execution state.\n*   How you ensure each scheduled instance is run by only one worker at a time and takes effect *effectively once*.\n*   How you handle *missed schedules* and *job retries*.\n*   How the system scales to meet the specified load and availability requirements.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 4,
+        "data_model": 4,
+        "scalability": 4,
+        "architecture": 5,
+        "requirements": 3,
+        "reliability_security": 5
+      },
+      "mustHave": [
+        "Job Metadata Storage: A persistent store (e.g., relational database) for job definitions (ID, schedule, payload, retry policy, timeout).",
+        "Scheduler Component: A distributed and highly available component responsible for identifying jobs whose scheduled time has arrived or passed, and dispatching them.",
+        "Worker Pool: A set of stateless (or near-stateless) worker nodes that execute the actual job payloads.",
+        "Distributed Coordination/Locking: A mechanism (e.g., Zookeeper, etcd, database transactions with unique constraints, distributed lock service) to ensure that each *scheduled instance* of a job is picked up and executed by *only one* scheduler/worker.",
+        "Missed Schedule Handling: A mechanism to query for and process jobs that should have run but didn't (e.g., during an outage), often involving a 'next_run_time' field and a periodic scan.",
+        "Retry Mechanism: A strategy for handling failed job executions, typically involving re-queuing with exponential backoff or moving to a dead-letter queue.",
+        "Job State Tracking: A persistent store to track the status of each job execution (e.g., PENDING, RUNNING, SUCCESS, FAILED, TIMEOUT) and its associated metadata (start time, end time, worker ID)."
+      ],
+      "redFlags": [
+        "Single Point of Failure: Any component (scheduler, database, coordination service) designed without redundancy or failover.",
+        "Ignoring Missed Schedules: No explicit mechanism to detect and execute jobs that were due during system downtime.",
+        "Race Conditions for Execution: Design that allows multiple workers to pick up and execute the *same scheduled instance* of a job concurrently.",
+        "Lack of Idempotency Consideration: Assuming job payloads are inherently idempotent without discussing how to handle non-idempotent jobs if duplicate execution is a risk.",
+        "No Backoff/Retry Strategy: Simply re-attempting failed jobs immediately without considering system load or transient vs. permanent failures."
+      ],
+      "tradeoffs": [
+        "Scheduler Implementation: Polling a database for upcoming jobs vs. using a priority queue/timer wheel in memory (with persistence for recovery).",
+        "Concurrency Control for Execution: Using distributed locks (e.g., Redlock, Zookeeper) vs. optimistic locking with versioning vs. unique constraints on a database table for 'job instance' records.",
+        "Job Dispatch Mechanism: Direct worker assignment vs. message queue (e.g., Kafka, RabbitMQ) for decoupling schedulers and workers.",
+        "Storage for Job State: Relational database (strong consistency, transactions) vs. NoSQL database (scalability, eventual consistency) for job definitions and execution logs."
+      ],
+      "expectations": "An EXPERIENCED candidate should provide a concrete architectural design, including data models, and thoroughly explain how reliability (effectively-once execution, missed runs, retries) and scalability are achieved. They should explicitly discuss trade-offs for key design decisions. Multi-region deployment or advanced security models are not expected."
+    }
+  },
+  {
+    "slug": "concert-ticket-booking-system-with-seat-holds",
+    "title": "Concert Ticket Booking System with Seat Holds",
+    "category": "SDE",
+    "level": "EXPERIENCED",
+    "tags": [
+      "consistency",
+      "idempotency",
+      "queues",
+      "transactions"
+    ],
+    "prompt": "## Concert Ticket Booking System with Seat Holds\n\nImagine you are tasked with designing the core components of a concert ticket booking system. A critical feature of this system is the ability for users to temporarily \"hold\" seats before purchasing them, preventing other users from buying those specific seats during the hold period.\n\n**Functional Requirements:**\n\n1.  **Event and Seat Listing**: Users can view available events and their respective seating charts, showing which seats are available, held, or sold.\n2.  **Seat Hold**: A user can select one or more available seats for an event. Upon selection, these seats are marked as \"held\" for that user for a limited duration (e.g., 5-10 minutes). During this hold period, no other user can select or purchase these seats.\n3.  **Hold Expiry**: If a user does not complete the purchase within the hold duration, the hold automatically expires, and the seats become available again for others.\n4.  **Seat Purchase**: A user can purchase their currently held seats. Upon successful payment, the seats are marked as \"sold\" and are permanently assigned to the user.\n5.  **No Double-Selling**: Under no circumstances should the same seat be sold to two different users. This is the most critical consistency requirement.\n\n**Non-Functional Requirements:**\n\n*   **Availability**: The system must be highly available, especially during peak ticket sales. Users should always be able to view events and attempt to hold/purchase seats.\n*   **Consistency**: Strong consistency is required for seat availability and purchase operations to prevent double-selling.\n*   **Scalability**: The system must handle significant load during popular event ticket releases. Assume peak loads of up to 100,000 concurrent users, with 10,000 QPS for seat selection/hold requests and 1,000 QPS for purchase requests.\n*   **Latency**: Seat selection/hold operations should complete within 200ms. Purchase operations should complete within 500ms, excluding the external payment provider's processing time.\n*   **Data Volume**: Millions of events, each with hundreds to thousands of seats.\n\n**Task:**\n\nDesign the core architecture, including:\n\n1.  **API Endpoints**: Outline the main API endpoints for viewing, holding, and purchasing seats.\n2.  **Data Models**: Propose data models for events, seats, and user holds/purchases.\n3.  **Core Services**: Describe the main services involved and their interactions.\n4.  **Concurrency Control**: Detail how you would prevent double-selling and manage seat holds concurrently under high load.\n5.  **Hold Expiry Mechanism**: Explain how you would implement the automatic expiry of seat holds.\n6.  **Reliability**: Discuss how to ensure the system remains reliable and consistent, especially during failures or payment processing issues.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 4,
+        "data_model": 4,
+        "scalability": 4,
+        "architecture": 5,
+        "requirements": 3,
+        "reliability_security": 4
+      },
+      "mustHave": [
+        "Clear data model for `Event`, `Seat` (with status, `held_by_user_id`, `hold_expiry_time`), and `Order`/`Purchase`.",
+        "Concurrency control mechanism for seat state updates (e.g., `SELECT ... FOR UPDATE`, optimistic locking with versioning, or distributed locks like Redis/ZooKeeper).",
+        "Mechanism for hold expiry (e.g., background worker polling for expired holds, Redis TTL, or a message queue with delayed messages).",
+        "Idempotency for purchase requests to handle retries safely.",
+        "Transactional updates for seat status changes (hold, purchase, release) to ensure atomicity.",
+        "API endpoints for `GET /events/{id}/seats`, `POST /events/{id}/seats/hold`, `POST /orders/{id}/purchase`."
+      ],
+      "redFlags": [
+        "Ignoring race conditions during seat selection/purchase, leading to double-selling.",
+        "No mechanism for expiring holds, resulting in permanently unavailable \"ghost\" seats.",
+        "Relying solely on client-side checks for seat availability.",
+        "Lack of idempotency for payment/purchase operations, leading to duplicate charges or orders.",
+        "Using eventual consistency for critical seat state updates during peak sales."
+      ],
+      "tradeoffs": [
+        "Choice between relational database transactions vs. distributed locks (e.g., Redis, ZooKeeper) for managing seat state concurrency.",
+        "Active polling vs. passive TTL/event-driven mechanisms for hold expiry.",
+        "Synchronous vs. asynchronous payment processing and order fulfillment.",
+        "Granularity of locking (per seat vs. per event)."
+      ],
+      "expectations": "An EXPERIENCED candidate should provide a robust design for managing seat state, concurrency, and hold expiry. They should clearly articulate how atomicity and consistency are maintained, especially under high load, and discuss failure scenarios. Detailed payment gateway integration or multi-region deployment is not expected."
+    }
+  },
+  {
+    "slug": "design-a-real-time-collaborative-document-editing-service",
+    "title": "Design a Real-Time Collaborative Document Editing Service",
+    "category": "SDE",
+    "level": "EXPERIENCED",
+    "tags": [
+      "api-design",
+      "consistency",
+      "observability",
+      "real-time"
+    ],
+    "prompt": "You are building a cloud service that lets users create and edit rich‑text documents together in real time. The product expects up to 10 million registered users, with a peak of 1 million concurrent connected users, of whom roughly 10% are actively typing. Each document can be up to 5 MB and may have up to 100 collaborators simultaneously. The system must handle roughly 50 k edit operations per second (QPS) during peak load, and the end‑to‑end latency for an edit to appear on other collaborators’ screens should be ≤200 ms. Users can go offline, make edits locally, and later reconnect; the service must merge those changes without data loss. Additionally, the platform should provide a presence service (who is online, cursor positions) and retain a version history for the last 30 days, pruning older revisions. Design the backend architecture, data model, and synchronization protocol. Explain how you would ensure scalability, low latency, conflict‑free merging, and offline support while meeting the reliability targets.\n\nYour answer should include:\n- API design for edit operations and presence updates\n- Choice of concurrency control (OT or CRDT) and why\n- Storage layout for documents and operation logs\n- Strategies for sharding, load balancing, and caching\n- Offline edit queue handling and idempotency\n- Monitoring and observability considerations\n- Any trade‑offs you considered.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 3,
+        "data_model": 3,
+        "scalability": 4,
+        "architecture": 4,
+        "requirements": 3,
+        "reliability_security": 2
+      },
+      "mustHave": [
+        "Use a concrete concurrency control method (OT or a specific CRDT such as RGA/WOOT) and describe its transformation or merge rules",
+        "Design a stateless front‑end API (e.g., WebSocket messages) for submitting edits and broadcasting presence updates",
+        "Define a storage schema that separates immutable document snapshots from an append‑only operation log, and explain sharding by document ID",
+        "Explain how offline edits are queued client‑side, sent with an idempotency key, and merged on reconnection using the chosen concurrency control",
+        "Provide a latency budgeting argument showing how ≤200 ms is achieved (e.g., edge load balancers, in‑memory caches, fan‑out via pub/sub)",
+        "Describe a version‑history retention policy (e.g., daily snapshots + log pruning) and how it is implemented without blocking writes",
+        "Include basic observability: metrics for edit latency, QPS, error rates, and a health‑check for the presence service"
+      ],
+      "redFlags": [
+        "Proposing a single write lock per document without discussing concurrency",
+        "Ignoring offline edit reconciliation or assuming perfect network connectivity",
+        "Claiming strong linearizability for all edits without addressing availability under partitions",
+        "Omitting any scaling plan for the 50 k QPS target",
+        "Failing to mention idempotency or duplicate detection for edit messages"
+      ],
+      "tradeoffs": [
+        "CRDT vs OT – convergence guarantees vs transformation complexity",
+        "Centralized server‑side merging vs peer‑to‑peer merging – latency vs consistency",
+        "Storing full document snapshots periodically vs replaying operation log for each read – storage cost vs read latency",
+        "WebSocket persistent connections vs HTTP long‑polling for presence – resource usage vs simplicity",
+        "Sharding by document ID vs by user activity – load distribution vs cross‑user queries"
+      ],
+      "expectations": "At this level the candidate must produce a complete backend design covering API, concurrency control, storage, scaling, and offline sync, with concrete mechanisms and capacity reasoning. UI details, low‑level diff algorithms, or full client‑side architecture are not required."
+    }
+  },
+  {
+    "slug": "design-a-scalable-web-crawler-with-politeness-deduplication-and-frontier-queue",
+    "title": "Design a Scalable Web Crawler with Politeness, Deduplication, and Frontier Queue",
+    "category": "SDE",
+    "level": "EXPERIENCED",
+    "tags": [
+      "queues",
+      "rate-limiting",
+      "sharding",
+      "storage"
+    ],
+    "prompt": "You are building a web‑crawling service for a search engine. The system must ingest up to **10 million new URLs per day** and sustain a peak fetch rate of **5 k requests per second** while keeping the delay between a URL becoming eligible to fetch (its host's politeness window is open) and the fetch starting under **200 ms**. Each fetched page (HTML, assets, metadata) is stored for later indexing; the pipeline will generate roughly **5 TB of raw data per month**. The crawler must:\n\n* Respect **robots.txt** and enforce a per‑host politeness policy of **no more than 1 request per second** per domain.\n* Perform **global deduplication** so the same URL is never fetched twice, even across different entry points.\n* Maintain a **frontier queue** that prioritizes URLs based on depth and domain‑level rate limits, and can scale horizontally.\n* Provide **fault tolerance**: failed fetches are retried with exponential back‑off up to 3 attempts, and the system must survive node failures without losing pending URLs.\n* Offer **observability** (metrics for queue depth, fetch success/failure, politeness violations) and allow operators to adjust crawl rate per domain.\n\nDesign the overall architecture, data model, and scaling strategy. Explain how you would implement the frontier queue, deduplication, politeness enforcement, storage of fetched pages, and failure handling. Include capacity calculations, key components, and any trade‑offs you consider.\n\nDo **not** write code; focus on system design and reasoning.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 3,
+        "data_model": 3,
+        "scalability": 4,
+        "architecture": 4,
+        "requirements": 3,
+        "reliability_security": 2
+      },
+      "mustHave": [
+        "Frontier queue design that shards by host or domain and enforces per‑host rate limits (e.g., token bucket or leaky bucket)",
+        "Global deduplication mechanism using URL fingerprinting with a Bloom filter backed by a persistent exact store for false‑positive handling",
+        "Storage layout for fetched pages (e.g., partitioned object store or distributed file system) with metadata indexing for later retrieval",
+        "Retry logic with exponential back‑off and idempotency handling for fetch requests",
+        "Capacity calculations showing how 5 k QPS and 10 M URLs/day map to required fetch workers, queue throughput, and storage sizing",
+        "Observability metrics and alerting for queue lag, politeness violations, and fetch error rates"
+      ],
+      "redFlags": [
+        "Ignoring robots.txt or per‑host rate limits",
+        "Using a single monolithic queue that becomes a bottleneck",
+        "No strategy for handling duplicate URLs across shards",
+        "Missing retry/back‑off or idempotency for failed fetches",
+        "No capacity planning or sizing justification"
+      ],
+      "tradeoffs": [
+        "Centralized priority queue vs. fully distributed sharded queues (latency vs. scalability)",
+        "Bloom filter deduplication vs. exact hash set (memory usage vs. false‑positive cost)",
+        "Per‑host token bucket vs. fixed delay scheduling (precision vs. implementation complexity)",
+        "Storing pages in a single large object store vs. tiered storage (cost vs. retrieval latency)"
+      ],
+      "expectations": "An experienced answer should present a clear, horizontally scalable architecture, concrete data structures, and realistic capacity reasoning. It should not dive into low‑level code or UI details, and it should not propose a multi‑region design beyond a single data center."
+    }
+  },
+  {
+    "slug": "design-a-nearby-restaurant-search-service",
+    "title": "Design a Nearby Restaurant Search Service",
+    "category": "SDE",
+    "level": "EXPERIENCED",
+    "tags": [
+      "caching",
+      "geo",
+      "indexing",
+      "search"
+    ],
+    "prompt": "You are building a location‑based restaurant discovery API for a popular mobile app. The service must return restaurants within a 2 km radius of a user’s current latitude/longitude, optionally filtered by cuisine type and minimum rating, and ranked primarily by distance then by user rating.\n\n**Scale & performance**\n- 5 million daily active users, peak traffic of 10 k queries per second (QPS).\n- Dataset of ~120 million active restaurant records, growing at ~1 k new/updated records per second.\n- 99.9 % availability SLA; 95th‑percentile latency ≤ 100 ms for query responses.\n- Write path must be idempotent and support up to 2 k write QPS (new restaurants, rating updates, opening‑hour changes).\n\n**Functional requirements**\n1. Input: user’s lat, lon, radius (fixed at 2 km), optional cuisine filter, optional minimum rating.\n2. Output: paginated list of restaurants with name, address, distance, rating, and a continuation token.\n3. Support “read‑after‑write” for a user who just added a restaurant.\n\n**Non‑functional requirements**\n- Horizontal scalability for both reads and writes.\n- Strong consistency is not required for rating updates, but stale data must be ≤ 5 minutes old.\n- Rate‑limit each user to 30 queries per minute.\n- Cache hot queries to reduce load.\n\n**Task**\nDesign the end‑to‑end system. Describe the data model, indexing strategy (e.g., geohash or quadtree), query flow, caching layer, partitioning, consistency model, and how you meet the latency and availability targets. Discuss trade‑offs of your design choices and outline failure handling and monitoring.",
+    "rubric": {
+      "weights": {
+        "tradeoffs": 3,
+        "data_model": 3,
+        "scalability": 4,
+        "architecture": 4,
+        "requirements": 3,
+        "reliability_security": 2
+      },
+      "mustHave": [
+        "Store restaurant locations using a spatial index (geohash prefixes or quadtree) in a distributed datastore",
+        "Explain how radius queries are translated into index range scans and merged to produce the final result set",
+        "Describe ranking logic (distance calculation using Haversine, then rating) and pagination with continuation tokens",
+        "Show a caching strategy for hot queries (e.g., Redis/LRU) with TTL and cache‑invalidation for updates",
+        "Detail partitioning/sharding scheme to handle 120 M records and 10 k QPS reads plus 2 k QPS writes",
+        "Specify consistency model (eventual for ratings, read‑after‑write for own writes) and how idempotency is ensured for write requests",
+        "Outline failure handling: fallback to secondary index, circuit breaker, retries, and monitoring/alerting for latency SLA"
+      ],
+      "redFlags": [
+        "Ignoring write scalability or assuming a single node can handle 2 k write QPS",
+        "Omitting distance calculation accuracy or edge‑case handling near the antimeridian/poles",
+        "Failing to include pagination/continuation tokens, leading to unbounded result sets",
+        "No rate‑limiting or abuse protection described",
+        "Assuming immediate consistency for all updates without justification"
+      ],
+      "tradeoffs": [
+        "Geohash vs quadtree for index granularity and query complexity",
+        "In‑memory index (Redis) vs disk‑based search engine (Elasticsearch) for latency vs cost",
+        "Strong consistency for rating updates vs eventual consistency to improve write throughput",
+        "Caching aggressively for latency vs staleness of restaurant data",
+        "Monolithic service vs microservice decomposition for query, write, and cache layers"
+      ],
+      "expectations": "Answers must cover data modeling, spatial indexing, query flow, scaling, caching, and trade‑off analysis. Detailed deployment scripts, UI design, or third‑party vendor contracts are not required."
+    }
+  }
+]

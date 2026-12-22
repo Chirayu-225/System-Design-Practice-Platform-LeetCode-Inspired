@@ -12,7 +12,7 @@ class GraderPropertiesTest {
     private static GraderProperties props(String token, int request, int read, int lease) {
         return new GraderProperties("http://127.0.0.1:8000", token, Duration.ofSeconds(3),
                 Duration.ofSeconds(request), Duration.ofSeconds(read), Duration.ofSeconds(lease),
-                2, 5, Duration.ofSeconds(5), Duration.ofMinutes(5), Duration.ofSeconds(1));
+                2, 5, Duration.ofSeconds(5), Duration.ofMinutes(5), Duration.ofSeconds(1), Duration.ofSeconds(20));
     }
 
     private static final String TOKEN = "a-strong-random-token-123";

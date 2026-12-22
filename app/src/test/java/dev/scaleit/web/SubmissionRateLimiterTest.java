@@ -22,7 +22,7 @@ class SubmissionRateLimiterTest {
     void allowsUpToTheLimitPerWindowThenRecovers() {
         MutableClock clock = new MutableClock();
         SubmissionRateLimiter limiter = new SubmissionRateLimiter(
-                new SubmissionProperties(3, Duration.ofMinutes(1), 20), clock);
+                new SubmissionProperties(3, Duration.ofMinutes(1), 20, 0), clock);
 
         assertTrue(limiter.tryAcquire("a"));
         assertTrue(limiter.tryAcquire("a"));
