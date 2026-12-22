@@ -117,7 +117,10 @@ jobs:
           curl --fail --silent --show-error --retry 90 --retry-delay 2 --retry-all-errors http://127.0.0.1:10001/actuator/health/live
           echo
           curl --fail --silent --show-error http://127.0.0.1:10001/problems > /dev/null
+          # The seed problems load just after startup: wait for them, and fail if the image lost or rejected any.
+          timeout 120 sh -c 'until docker logs app 2>&1 | grep -q "Problem seed:"; do sleep 2; done'
           docker logs app 2>&1 | grep -E "Started ScaleItApplication|Problem seed:"
+          docker logs app 2>&1 | grep -qE "Problem seed: [1-9][0-9]* created, 0 already present, 0 skipped"
           docker stats --no-stream app grader
           test "$(docker inspect -f '{{.State.OOMKilled}} {{.State.Running}}' app)" = "false true"
       - name: Container logs on failure
