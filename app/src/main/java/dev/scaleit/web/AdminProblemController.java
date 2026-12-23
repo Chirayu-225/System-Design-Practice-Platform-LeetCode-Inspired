@@ -18,6 +18,8 @@ import dev.scaleit.grading.GraderException;
 import dev.scaleit.repo.ProblemRepository;
 import dev.scaleit.repo.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -46,6 +48,8 @@ import java.util.Set;
 @Controller
 @RequireAdmin
 public class AdminProblemController {
+
+    private static final Logger log = LoggerFactory.getLogger(AdminProblemController.class);
 
     static final long MAX_IMPORT_BYTES = 2_000_000;
 
@@ -155,7 +159,7 @@ public class AdminProblemController {
                         + ". The rubric is too vague: make must-haves concrete and add red flags."));
             }
         } catch (GraderException e) {
-            flash.addFlashAttribute("errors", List.of("Grader error (" + e.code() + "): " + e.getMessage()));
+            flash.addFlashAttribute("errors", List.of(graderError(e)));
         } catch (InvalidProblemException e) {
             flash.addFlashAttribute("errors", e.errors());
         }
@@ -214,7 +218,7 @@ public class AdminProblemController {
             flash.addFlashAttribute("notice", "Generated a draft. Review it, run the dry run, then publish.");
             return "redirect:/admin/problems/" + p.getId();
         } catch (GraderException e) {
-            return generateError(model, category, level, topic, "Grader error (" + e.code() + "): " + e.getMessage());
+            return generateError(model, category, level, topic, graderError(e));
         } catch (InvalidProblemException e) {
             return generateError(model, category, level, topic,
                     "The generated problem didn't pass validation, so it wasn't saved: " + String.join("; ", e.errors()));
@@ -271,6 +275,14 @@ public class AdminProblemController {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** The exception's own message can name a provider or an internal URL, so it goes to the log only. */
+    private static String graderError(GraderException e) {
+        log.warn("Admin grader call failed ({}): {}", e.code(), e.getMessage());
+        return e.graderNotAnswering()
+                ? "The grader is waking up, which takes about a minute. Nothing was lost: wait a minute, then try again."
+                : "Grader error (" + e.code() + "). " + e.userMessage();
+    }
 
     private Problem load(long id) {
         return problems.findById(id).orElseThrow(() -> new NotFoundException("No problem " + id));

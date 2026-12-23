@@ -44,6 +44,7 @@ public class UserService {
         this.users = users;
     }
 
+    /** Accounts with a password: the admin and the dev user. People sign in through OAuthAccounts instead. */
     @Transactional
     public AppUser register(String username, String password, Role role) {
         String name = username == null ? "" : username.strip();
@@ -62,11 +63,13 @@ public class UserService {
     }
 
     /**
+     * Password sign-in, for admins only: any other account behaves exactly like an unknown username.
+     *
      * @param address client address, for the per-address failure limit
      * @throws ThrottledException after too many recent failures for this account or address
      */
     @Transactional(readOnly = true)
-    public Optional<AppUser> authenticate(String username, String password, String address) {
+    public Optional<AppUser> authenticateAdmin(String username, String password, String address) {
         String name = username == null ? "" : username.strip();
         String accountKey = name.toLowerCase(Locale.ROOT);
         if (password == null || password.length() > MAX_PASSWORD) {
@@ -77,7 +80,7 @@ public class UserService {
         if (failuresPerAccount.isExhausted(accountKey) || failuresPerAddress.isExhausted(addressKey)) {
             throw new ThrottledException();
         }
-        Optional<AppUser> user = users.findByUsername(name);
+        Optional<AppUser> user = users.findByUsername(name).filter(AppUser::isAdmin);
         boolean ok = hasher.matches(password, user.map(AppUser::getPasswordHash).orElse(dummyHash)) && user.isPresent();
         if (ok) {
             failuresPerAccount.reset(accountKey);

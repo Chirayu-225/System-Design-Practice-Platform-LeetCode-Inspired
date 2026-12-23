@@ -6,23 +6,20 @@
 
 <main class="page">
     <div class="container narrow">
-        <form class="panel ticks auth-card" method="post" th:action="@{/login}">
+        <section class="panel ticks auth-card">
             <div class="panel-head"><span class="eyebrow">Sign in</span></div>
             <div class="panel-body form-stack">
-                <div th:if="${error != null}" class="alert error" th:text="${error}">Wrong username or password.</div>
-                <input type="hidden" name="_csrf" th:value="${csrfToken}">
-                <input type="hidden" name="next" th:value="${next}">
-                <label class="field">Username
-                    <input name="username" th:value="${username}" autocomplete="username" required autofocus maxlength="30">
-                </label>
-                <label class="field">Password
-                    <input name="password" type="password" autocomplete="current-password" required maxlength="128">
-                </label>
-                <button type="submit" class="btn btn-primary">Sign in →</button>
-                <p class="small muted" th:if="${registrationOpen}">New here?
-                    <a th:href="@{/register(next=${next})}">Create an account</a></p>
+                <div th:if="${error != null}" class="alert error" th:text="${error}">Sign-in didn't finish.</div>
+                <th:block th:unless="${providers.isEmpty()}">
+                    <a th:each="p : ${providers}" class="btn btn-primary" th:href="@{/oauth2/authorization/{id}(id=${p.registrationId()})}"
+                       th:text="'Continue with ' + ${p.label()}">Continue with GitHub</a>
+                    <p class="small muted" th:if="${registrationOpen}">Your account is made the first time you sign in.
+                        We only use your verified email address, to recognise you.</p>
+                    <p class="small muted" th:unless="${registrationOpen}">New accounts are closed right now. If you already have one, you can sign in.</p>
+                </th:block>
+                <p th:if="${providers.isEmpty()}" class="muted">Sign-in isn't available right now. You can still browse every problem.</p>
             </div>
-        </form>
+        </section>
     </div>
 </main>
 

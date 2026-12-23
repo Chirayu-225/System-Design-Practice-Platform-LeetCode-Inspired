@@ -1,6 +1,7 @@
 package dev.scaleit.web;
 
-import dev.scaleit.auth.RequireUser;
+import dev.scaleit.auth.CurrentUser;
+import dev.scaleit.auth.RequireAdmin;
 import dev.scaleit.auth.Sessions;
 import dev.scaleit.catalog.ProblemForm;
 import dev.scaleit.catalog.ProblemReviewService;
@@ -22,9 +23,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.List;
 
-/** Learners propose problems. They go into the admin review queue; nothing is public until an admin publishes it. */
+/**
+ * "Submit a problem": an admin gets the form, which feeds the review queue. Everyone else, signed in or not,
+ * is invited to write in instead.
+ */
 @Controller
-@RequireUser
 public class SubmitProblemController {
 
     private final ProblemRepository problems;
@@ -40,10 +43,14 @@ public class SubmitProblemController {
     @GetMapping("/submit-problem")
     @Transactional(readOnly = true)
     public String form(Model model, HttpServletRequest request) {
+        if (Sessions.current(request).filter(CurrentUser::isAdmin).isEmpty()) {
+            return "submit/invite";
+        }
         return page(model, new ProblemForm(), List.of(), request);
     }
 
     @PostMapping("/submit-problem")
+    @RequireAdmin
     public String submit(@ModelAttribute("form") ProblemForm form, BindingResult binding, Model model,
                          HttpServletRequest request, RedirectAttributes flash) {
         if (binding.hasErrors()) {

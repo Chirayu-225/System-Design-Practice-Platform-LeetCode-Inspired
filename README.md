@@ -2,6 +2,8 @@
 
 # ScaleIT
 
+**Live: https://scaleit-app.onrender.com** (free hosting that sleeps when idle, so the first load can take a minute or more)
+
 ScaleIT is a system-design practice site in the style of LeetCode. You pick a problem, write your answer in Markdown (Mermaid diagrams work), and an AI grader scores it on six dimensions, explains each score, and then writes either an improved answer or the additions a staff engineer would make. Most of the engineering goes into making slow, rate-limited, failure-prone AI calls safe: every grade is a durable job in PostgreSQL that survives crashes, restarts, retries and double clicks without being lost or applied twice.
 
 ![Problem board](docs/screenshots/board.png)
@@ -13,8 +15,8 @@ ScaleIT is a system-design practice site in the style of LeetCode. You pick a pr
 - **Answer editor** with Markdown and Mermaid rendering.
 - **AI grading** on six dimensions (requirements, architecture, data model, scalability, trade-offs, reliability and security) with per-dimension comments, strengths and gaps. Each problem sets its own dimension weights, and the overall score is computed by the Java app, not by the model.
 - **Improvement step:** a second job writes a full rewrite for weak answers or targeted additions for strong ones.
-- **Accounts:** register, sign in, per-user history and progress. Attempts are private.
-- **Open-ended catalogue:** problems can come from an admin editor, JSON import and export, an AI generator, or user submissions. All go through one validation gate and a draft, review, publish lifecycle.
+- **Accounts:** sign in with Google or GitHub, per-user history and progress. Attempts are private. Admins have a separate password sign-in.
+- **Open-ended catalogue:** problems can come from an admin editor, JSON import and export, or an AI generator. All go through one validation gate and a draft, review, publish lifecycle.
 - **Dry run** for AI-generated and user-submitted problems before they can be published (see the design notes below).
 - **Operations:** health check that includes the grader, metrics for grade latency, queue depth, dead jobs and token use, and a correlation id that appears in both services' logs.
 
@@ -65,11 +67,15 @@ A generated rubric can be too vague to grade fairly. The dry run grades a delibe
 
 *Limits.* It catches one failure (a rubric that is too lenient) and nothing else. It does not check that the problem is good, that the rubric is correct, or that the grader is not too harsh, and the dry run is itself a model call, so it is noisy. An admin still reviews every problem before it goes live.
 
-### Hand-built auth, and where it stops
+### Provider sign-in for people, a password for admins
 
-Accounts use only what the JDK and Spring MVC already provide: PBKDF2-HMAC-SHA256 with 600,000 iterations and a random salt, a new session id on sign-in, `HttpOnly` and `SameSite=Lax` cookies, a per-session CSRF token on every POST, and failed-sign-in throttling (10 per account or 30 per address in 15 minutes, checked before the password). Access is enforced by `@RequireUser` and `@RequireAdmin` annotations; a normal user who opens an admin URL gets a 404. It was built this way to keep the dependency list short and to make the mechanics explicit.
+People sign in with Google or GitHub through Spring Security's OAuth2 client, so the site stores no user passwords. Only an email the provider has verified is accepted (Google's `email_verified` claim; GitHub's primary and verified address from `/user/emails`), and the same address from both is one account. Access tokens are dropped as soon as sign-in finishes.
 
-*Limits.* This has not been audited. Sessions and throttle counters live in memory, so a restart signs everyone out and several instances would not share them. There is no email verification, password reset or MFA. For a real deployment I would move to Spring Security with a shared session store. `AUTH_ENABLED=false` is a local testing switch that makes everyone an admin called `dev`; never expose it.
+Admins sign in with a password on a separate page and can never be reached through a provider: the sign-in code refuses it, and a database constraint keeps an admin from having an email or a provider account from becoming an admin.
+
+Spring Security does only the provider handshake. The rest is hand-built: PBKDF2-HMAC-SHA256 with 600,000 iterations and a random salt for admin passwords, a new session id on sign-in, `HttpOnly` and `SameSite=Lax` cookies, a per-session CSRF token on every POST, and failed-sign-in throttling for the admin page (10 per account or 30 per address in 15 minutes, checked before the password). Access is enforced by `@RequireUser` and `@RequireAdmin` annotations; a normal user who opens an admin URL gets a 404. It was built this way to make the mechanics explicit.
+
+*Limits.* This has not been audited. Sessions and throttle counters live in memory, so a restart signs everyone out and several instances would not share them. There is no admin password reset or MFA, and two accounts that already exist can't be merged. For a larger deployment I would use a shared session store. `AUTH_ENABLED=false` is a local testing switch that makes everyone an admin called `dev`; never expose it.
 
 ![Admin review with dry run](docs/screenshots/admin-review.png)
 
@@ -101,7 +107,7 @@ This creates the `scaleit` role, the `scaleit` database and `scaleit_test` for t
 run.cmd
 ```
 
-The first run creates `.env` from `.env.example`, adds a random `GRADER_TOKEN` and stops. Open `.env`, then either paste a `GEMINI_API_KEY` and/or `GROQ_API_KEY`, or set `GRADER_MODE=stub` to run without keys. To use the admin pages, set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10 or more characters). Run `run.cmd` again. It starts the grader in its own window, then the app.
+The first run creates `.env` from `.env.example`, adds a random `GRADER_TOKEN` and stops. Open `.env`, then either paste a `GEMINI_API_KEY` and/or `GROQ_API_KEY`, or set `GRADER_MODE=stub` to run without keys. To sign in, set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10 or more characters), or set up Google or GitHub sign-in as described in [DEPLOY.md](DEPLOY.md#3-google-and-github-sign-in). Run `run.cmd` again. It starts the grader in its own window, then the app.
 
 **2. macOS or Linux** (or Windows without `run.cmd`):
 
@@ -125,7 +131,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev
 
 (On Windows without `run.cmd`, use `.venv\Scripts\` instead of `.venv/bin/`.)
 
-**3. Open** http://127.0.0.1:8080, register an account, pick a problem and submit an answer.
+**3. Open** http://localhost:8080, sign in (the admin signs in at `/admin/login`), pick a problem and submit an answer.
 
 **Run the tests:**
 
@@ -138,7 +144,7 @@ Neither needs an API key. The integration tests wipe the attempt and job tables,
 
 ## Tech stack
 
-- **App:** Java 21 (virtual threads), Spring Boot 3.5, Spring MVC, Spring Data JPA, Thymeleaf, htmx, Flyway, Actuator, CommonMark
+- **App:** Java 21 (virtual threads), Spring Boot 3.5, Spring MVC, Spring Security OAuth2 client, Spring Data JPA, Thymeleaf, htmx, Flyway, Actuator, CommonMark
 - **Database:** PostgreSQL (full-text search, `SKIP LOCKED` queue)
 - **Grader:** Python 3.11, FastAPI, Pydantic, httpx, Gemini and Groq with failover
 - **Front end:** server-rendered pages, htmx for partial updates, EasyMDE editor, Mermaid

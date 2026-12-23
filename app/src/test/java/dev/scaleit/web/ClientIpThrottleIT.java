@@ -31,7 +31,7 @@ class ClientIpThrottleIT extends IntegrationTestBase {
 
     /** A failed sign-in with a new username each time, so only the per-address limit can trigger. */
     private int signIn(String clientIp, String forwardedFor) throws Exception {
-        return mvc.perform(post("/login").session(session)
+        return mvc.perform(post("/admin/login").session(session)
                         .param("_csrf", csrf)
                         .param("username", "nobody" + (attempt++))
                         .param("password", "wrong-password-123")
@@ -43,7 +43,7 @@ class ClientIpThrottleIT extends IntegrationTestBase {
     @Test
     void aSpoofedForwardedForDoesNotBypassTheLimitAndOtherClientsAreUnaffected() throws Exception {
         session = new MockHttpSession();
-        String page = mvc.perform(get("/login").session(session)).andReturn().getResponse().getContentAsString();
+        String page = mvc.perform(get("/admin/login").session(session)).andReturn().getResponse().getContentAsString();
         Matcher m = Pattern.compile("name=\"_csrf\"[^>]*value=\"([^\"]+)\"").matcher(page);
         assertTrue(m.find(), "login form has a CSRF token");
         csrf = m.group(1);

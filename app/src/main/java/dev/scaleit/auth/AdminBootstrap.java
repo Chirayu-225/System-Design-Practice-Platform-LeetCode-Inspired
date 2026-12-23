@@ -49,6 +49,10 @@ public class AdminBootstrap implements ApplicationRunner {
             }
             admin = userService.register(name, props.adminPassword(), Role.ADMIN);
             log.info("Created admin account '{}'", admin.getUsername());
+        } else if (admin.isProviderAccount()) {
+            log.error("ADMIN_USERNAME '{}' belongs to a Google or GitHub account, which can't be an admin. "
+                    + "Choose another ADMIN_USERNAME.", admin.getUsername());
+            return;
         } else if (!admin.isAdmin()) {
             admin.promoteToAdmin();
             users.saveAndFlush(admin);

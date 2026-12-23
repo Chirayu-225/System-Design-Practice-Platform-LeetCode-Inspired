@@ -11,6 +11,8 @@ public final class Sessions {
 
     static final String USER_ATTR = "scaleit.user";
 
+    private static final String NEXT_ATTR = "scaleit.next";
+
     private Sessions() {
     }
 
@@ -35,6 +37,21 @@ public final class Sessions {
         HttpSession fresh = request.getSession(true);
         fresh.setAttribute(USER_ATTR, CurrentUser.of(user));
         CsrfTokens.tokenFor(request);
+    }
+
+    /** Where to go after a provider sign-in; it leaves the site, so the page can't carry it in a form field. */
+    static void rememberNext(HttpServletRequest request, String next) {
+        request.getSession(true).setAttribute(NEXT_ATTR, safeNext(next));
+    }
+
+    static String takeNext(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return null;
+        }
+        String next = (String) session.getAttribute(NEXT_ATTR);
+        session.removeAttribute(NEXT_ATTR);
+        return next;
     }
 
     public static void signOut(HttpServletRequest request) {

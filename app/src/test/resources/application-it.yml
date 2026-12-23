@@ -24,6 +24,19 @@ grader:
   poll-initial-delay: PT1H
 
 scaleit:
+  # Fixed here so a developer's .env can't change what the tests see.
+  auth:
+    admin-username: ""
+    admin-password: ""
+    registration-open: true
+    enabled: true
+  oauth:
+    google-client-id: ""
+    google-client-secret: ""
+    github-client-id: ""
+    github-client-secret: ""
+    public-url: ""
+    render-url: ""
   submissions:
     per-client: 1000
     max-backlog: 1000

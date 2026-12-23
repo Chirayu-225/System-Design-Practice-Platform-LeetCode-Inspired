@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Submit a problem')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('submit')}"></header>
+
+<main class="page">
+    <div class="container narrow">
+        <section class="panel ticks auth-card">
+            <div class="panel-head"><span class="eyebrow">Submit a problem</span></div>
+            <div class="panel-body form-stack">
+                <p>Wanna help by adding more problems? Mail us your CV and portfolio, we'd love to connect and discuss.</p>
+                <p><a href="mailto:1dt23cd019@dsatm.edu.in">1dt23cd019@dsatm.edu.in</a></p>
+                <p class="small"><a class="muted" th:href="@{/admin/login}">Admin? Login here</a></p>
+            </div>
+        </section>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

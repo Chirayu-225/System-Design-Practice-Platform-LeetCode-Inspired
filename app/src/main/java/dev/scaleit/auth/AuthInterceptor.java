@@ -17,7 +17,7 @@ import java.util.Set;
  * Two checks before any controller runs:
  *  1. CSRF: every state-changing request (POST, PUT, PATCH, DELETE) must carry the session's token.
  *  2. Access: handlers marked @RequireUser need a signed-in user, @RequireAdmin an admin.
- *     Guests are sent to /login (htmx requests get an HX-Redirect, since htmx won't follow a 302 into a full page).
+ *     Guests are sent to /login, or /admin/login for admin pages (htmx requests get an HX-Redirect, since htmx won't follow a 302 into a full page).
  *     A signed-in non-admin gets 404 on admin pages: no hint that they exist.
  */
 @Component
@@ -54,7 +54,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         Optional<CurrentUser> user = Sessions.current(request);
         if (user.isEmpty()) {
-            sendToLogin(request, response);
+            sendToLogin(needsAdmin ? "/admin/login" : "/login", request, response);
             return false;
         }
         if (needsAdmin && !user.get().isAdmin()) {
@@ -68,14 +68,14 @@ public class AuthInterceptor implements HandlerInterceptor {
         return m.hasMethodAnnotation(a) || m.getBeanType().isAnnotationPresent(a);
     }
 
-    private static void sendToLogin(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    private static void sendToLogin(String page, HttpServletRequest request, HttpServletResponse response) throws Exception {
         boolean htmx = request.getHeader("HX-Request") != null;
         // For htmx the request URL is a fragment endpoint; come back to the page the user was on instead.
         String back = htmx ? pagePath(request.getHeader("HX-Current-URL")) : currentPath(request);
         if (!"GET".equals(request.getMethod()) && !htmx) {
             back = null; // can't replay a POST after login
         }
-        String login = UriComponentsBuilder.fromPath("/login")
+        String login = UriComponentsBuilder.fromPath(page)
                 .queryParamIfPresent("next", Optional.ofNullable(back))
                 .encode().build().toUriString();
         if (htmx) {
