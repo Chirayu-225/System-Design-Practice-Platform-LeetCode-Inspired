@@ -22,8 +22,6 @@ public record OAuthClients(List<ClientRegistration> registrations) {
         if (authEnabled) { // with AUTH_ENABLED=false everyone is already signed in as the dev admin
             add(out, AuthProvider.GOOGLE, CommonOAuth2Provider.GOOGLE, props.googleClientId(),
                     props.googleClientSecret(), props.siteUrl(), "openid", "email");
-            add(out, AuthProvider.GITHUB, CommonOAuth2Provider.GITHUB, props.githubClientId(),
-                    props.githubClientSecret(), props.siteUrl(), "user:email");
         }
         return new OAuthClients(List.copyOf(out));
     }

@@ -12,9 +12,10 @@
                 <div th:if="${error != null}" class="alert error" th:text="${error}">Sign-in didn't finish.</div>
                 <th:block th:unless="${providers.isEmpty()}">
                     <a th:each="p : ${providers}" class="btn btn-primary" th:href="@{/oauth2/authorization/{id}(id=${p.registrationId()})}"
-                       th:text="'Continue with ' + ${p.label()}">Continue with GitHub</a>
+                       th:text="'Continue with ' + ${p.label()}">Continue with Google</a>
                     <p class="small muted" th:if="${registrationOpen}">Your account is made the first time you sign in.
-                        We only use your verified email address, to recognise you.</p>
+                        We keep your verified email address and Google account ID, to recognise you.
+                        See <a th:href="@{/privacy}">Privacy</a>.</p>
                     <p class="small muted" th:unless="${registrationOpen}">New accounts are closed right now. If you already have one, you can sign in.</p>
                 </th:block>
                 <p th:if="${providers.isEmpty()}" class="muted">Sign-in isn't available right now. You can still browse every problem.</p>

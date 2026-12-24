@@ -42,13 +42,11 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 
 Also choose an admin username and a new password (10 or more characters).
 
-## 3. Google and GitHub sign-in
+## 3. Google sign-in
 
-People sign in with Google or GitHub. Each is optional: without its two variables, its button is hidden and the app runs normally. Admins don't use this; they sign in with a password at `/admin/login`.
+People sign in with Google. It is optional: without its two variables, the button is hidden and the app runs normally. Admins don't use this; they sign in with a password at `/admin/login`.
 
 If your site's address is not `https://scaleit-app.onrender.com`, use your own address everywhere below.
-
-### Google
 
 1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project named `ScaleIT` (no billing needed).
 2. Open **Google Auth Platform** ([direct link](https://console.cloud.google.com/auth/overview)) and choose **Get started**. App name `ScaleIT`, your support email, audience **External**, your contact email, then **Create**.
@@ -63,38 +61,35 @@ http://localhost:8080/login/oauth2/code/google
 
 6. Choose **Create** and copy the client ID and the client secret straight away: the secret may not be shown again.
 
-### GitHub
+### Branding (home page and privacy policy)
 
-A GitHub OAuth app has one callback URL, so make two apps: one for the site, one for your computer.
+In **Google Auth Platform** > **Branding**, fill in these and choose **Save**:
 
-1. Open [GitHub > Settings > Developer settings > OAuth Apps](https://github.com/settings/developers) and choose **New OAuth App**.
-2. For the site enter:
-   - Application name: `ScaleIT`
-   - Homepage URL: `https://scaleit-app.onrender.com`
-   - Authorization callback URL: `https://scaleit-app.onrender.com/login/oauth2/code/github`
-3. Choose **Register application**, copy the **Client ID**, then **Generate a new client secret** and copy it.
-4. For your computer, repeat with:
-   - Application name: `ScaleIT local`
-   - Homepage URL: `http://localhost:8080`
-   - Authorization callback URL: `http://localhost:8080/login/oauth2/code/github`
+| Field | Value |
+|---|---|
+| Application home page | `https://scaleit-app.onrender.com` |
+| Application privacy policy link | `https://scaleit-app.onrender.com/privacy` |
+| Authorized domains | `scaleit-app.onrender.com` |
+
+The privacy page is public and every page links to it in the footer. Open it once after deploying, so you know the link works.
 
 ### Add the values to a Render service that already exists
 
 Render does not ask for new `sync: false` variables on an existing service, so add them by hand:
 
 1. Render dashboard > `scaleit-app` > **Environment** > **Edit** (or **Add Environment Variable**).
-2. Add these four, using the Google client and the GitHub app made for the site:
+2. Add these two:
    - `GOOGLE_CLIENT_ID`
    - `GOOGLE_CLIENT_SECRET`
-   - `GITHUB_CLIENT_ID`
-   - `GITHUB_CLIENT_SECRET`
 3. Choose **Save, rebuild, and deploy** (or **Save and deploy**).
 
 For a new deployment, enter them in step 4 instead.
 
+If you set up GitHub sign-in earlier, it no longer exists: delete `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` from the service and from your `.env`, and delete the OAuth apps in GitHub's developer settings.
+
 ### On your computer
 
-Put the Google values and the `ScaleIT local` GitHub values in `.env`, restart, and open **http://localhost:8080** (not `127.0.0.1`, which would not match the callback URL).
+Put the two Google values in `.env`, restart, and open **http://localhost:8080** (not `127.0.0.1`, which would not match the callback URL).
 
 ## 4. Render (both services)
 
@@ -114,7 +109,6 @@ The first build takes several minutes.
 | `GRADER_TOKEN` | you (step 2) | must be identical on both services |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | you | admin account, created on first start; signs in at `/admin/login` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | you (step 3) | Google sign-in; empty hides the button |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | you (step 3) | GitHub sign-in; empty hides the button |
 | `AUTH_ENABLED` | `render.yaml`: `true` | never set `false` on a public site |
 | `SESSION_COOKIE_SECURE` | `render.yaml`: `true` | cookie only sent over HTTPS |
 | `CLIENT_IP_HEADER` | `render.yaml`: `CF-Connecting-IP` | visitor address for sign-in throttling |
@@ -155,8 +149,8 @@ curl.exe --max-time 300 https://scaleit-app.onrender.com/actuator/health/live
 
 Then in a browser:
 
-1. Open the app, sign in with Google or GitHub, and submit an answer to a problem. A score should appear.
-2. Sign out, then sign in with the other one. If both use the same email address you get the same account, with the same history.
+1. Open the app, sign in with Google, and submit an answer to a problem. A score should appear.
+2. Open `/privacy` while signed out. It must load without asking you to sign in.
 3. Open `/admin/login` and sign in as the admin.
 4. **Check the visitor address.** Sign out, try `/admin/login` once with a wrong password, then open `scaleit-app` > **Logs** and find `Failed sign-in from ...`. It must show your own public address:
 

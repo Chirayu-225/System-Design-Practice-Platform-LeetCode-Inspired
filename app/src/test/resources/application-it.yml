@@ -33,8 +33,6 @@ scaleit:
   oauth:
     google-client-id: ""
     google-client-secret: ""
-    github-client-id: ""
-    github-client-secret: ""
     public-url: ""
     render-url: ""
   submissions:

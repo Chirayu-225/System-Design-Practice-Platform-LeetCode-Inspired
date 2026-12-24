@@ -15,7 +15,7 @@ public class AppUser {
     @Column(nullable = false, length = 30)
     private String username;
 
-    /** Never the password itself: see auth.PasswordHasher. Null for people who sign in with Google or GitHub. */
+    /** Never the password itself: see auth.PasswordHasher. Null for people who sign in with Google. */
     @Column(name = "password_hash", length = 200)
     private String passwordHash;
 
@@ -41,7 +41,7 @@ public class AppUser {
         this.createdAt = Instant.now();
     }
 
-    /** A Google or GitHub user: always a USER, never with a password. */
+    /** A Google user: always a USER, never with a password. */
     public static AppUser fromProvider(String username, String verifiedEmail) {
         AppUser u = new AppUser(username, null, Role.USER);
         u.email = verifiedEmail;
@@ -53,7 +53,7 @@ public class AppUser {
 
     public void promoteToAdmin() {
         if (isProviderAccount()) {
-            throw new IllegalStateException("A Google or GitHub account can't become an admin");
+            throw new IllegalStateException("A Google account can't become an admin");
         }
         this.role = Role.ADMIN;
     }

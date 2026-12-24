@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.Optional;
 
-/** Two doors: /login for everyone (Google or GitHub, see SecurityConfig) and /admin/login (password, admins only). */
+/** Two doors: /login for everyone (Google, see SecurityConfig) and /admin/login (password, admins only). */
 @Controller
 public class AuthController {
 

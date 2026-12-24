@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Privacy')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: nav('')}"></header>
+
+<main class="page">
+    <div class="container narrow">
+        <article class="panel ticks">
+            <div class="panel-head"><span class="eyebrow">Privacy</span></div>
+            <div class="panel-body">
+                <h1>Privacy</h1>
+                <p class="small muted">Last updated: 24 December 2026</p>
+                <p>ScaleIT is a site for practising system design. This page says what it keeps about you and where it goes.</p>
+
+                <h3>What we store</h3>
+                <p>You can read problems without signing in. If you sign in with Google, we store:</p>
+                <ul>
+                    <li>your email address;</li>
+                    <li>your Google account ID;</li>
+                    <li>a username, usually made from the part of your email before the @;</li>
+                    <li>the date your account was made.</li>
+                </ul>
+                <p>We do not get your Google password. We do not store your Google name, photo or access token.</p>
+                <p>When you submit an answer, we store:</p>
+                <ul>
+                    <li>your answer and the time you sent it;</li>
+                    <li>the problem and the grading rules used for it;</li>
+                    <li>your scores, the written feedback and the suggested improvements;</li>
+                    <li>technical details of the grading, such as its status and any error.</li>
+                </ul>
+                <p>Older accounts may also have:</p>
+                <ul>
+                    <li>a username and a scrambled (hashed) password, from when the site had password sign-up;</li>
+                    <li>a GitHub account ID and email address, from when the site offered GitHub sign-in;</li>
+                    <li>problems you wrote and sent for review.</li>
+                </ul>
+
+                <h3>IP addresses and logs</h3>
+                <ul>
+                    <li>If an admin sign-in fails, we write the IP address to the server log. We also hold it in memory
+                        for a short time to limit password guessing.</li>
+                    <li>Our hosting providers receive your IP address when you visit and may log requests.</li>
+                    <li>When something goes wrong, server logs may contain short pieces of an answer or of AI feedback,
+                        and sometimes an email address or username.</li>
+                </ul>
+
+                <h3>Why we store it</h3>
+                <p>To sign you in, grade your answers, show you your history and progress, limit how much the grading
+                    service is used, and keep the site safe and working. We do not use it for advertising.</p>
+
+                <h3>Who can see it</h3>
+                <p>Your answers and scores are not shown to other users. The site's admins can open them.
+                    The home page shows the total number of reviews done, without names.</p>
+
+                <h3>AI grading</h3>
+                <p><strong>Do not put personal or secret information in your answers.</strong></p>
+                <p>To grade an answer, we send its text, the problem and the grading rules or feedback to third-party
+                    AI providers. We do not add your name or email address. These providers may be in other countries,
+                    and they may keep or use the text under their own terms. We cannot control or delete what they keep.</p>
+
+                <h3>Cookies and browser storage</h3>
+                <ul>
+                    <li>We set one cookie, a session cookie. It keeps you signed in and protects the site's forms.
+                        Every visitor gets it, signed in or not. A session ends after 8 hours without use, when you
+                        sign out, or when the server restarts.</li>
+                    <li>While you write, your browser saves a draft of your answer on your own device (local storage).
+                        It is removed when the answer is accepted. An unsent draft stays on that device, even after you
+                        sign out, until you clear your browser's site data.</li>
+                    <li>We use no advertising or analytics cookies. Google sets its own cookies on its sign-in pages.</li>
+                </ul>
+
+                <h3>Where it is kept</h3>
+                <p>The site runs on Render and its database is hosted by Neon. Sign-in is handled with Google.
+                    These companies process data under their own terms.</p>
+
+                <h3>How long, and how to delete it</h3>
+                <p>We do not delete accounts or answers automatically, and there is no delete button on the site.
+                    To ask us to delete your data, email
+                    <a href="mailto:1dt23cd019@dsatm.edu.in">1dt23cd019@dsatm.edu.in</a> from the address you signed in
+                    with, or tell us your username. We do this by hand. Copies in logs or backups held by our providers,
+                    and text already sent to AI providers, may remain.</p>
+                <p>You can use the same address for any question about this page.</p>
+            </div>
+        </article>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

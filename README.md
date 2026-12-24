@@ -15,7 +15,7 @@ ScaleIT is a system-design practice site in the style of LeetCode. You pick a pr
 - **Answer editor** with Markdown and Mermaid rendering.
 - **AI grading** on six dimensions (requirements, architecture, data model, scalability, trade-offs, reliability and security) with per-dimension comments, strengths and gaps. Each problem sets its own dimension weights, and the overall score is computed by the Java app, not by the model.
 - **Improvement step:** a second job writes a full rewrite for weak answers or targeted additions for strong ones.
-- **Accounts:** sign in with Google or GitHub, per-user history and progress. Attempts are private. Admins have a separate password sign-in.
+- **Accounts:** sign in with Google, per-user history and progress. Attempts are private. Admins have a separate password sign-in. The site has a [privacy page](https://scaleit-app.onrender.com/privacy).
 - **Open-ended catalogue:** problems can come from an admin editor, JSON import and export, or an AI generator. All go through one validation gate and a draft, review, publish lifecycle.
 - **Dry run** for AI-generated and user-submitted problems before they can be published (see the design notes below).
 - **Operations:** health check that includes the grader, metrics for grade latency, queue depth, dead jobs and token use, and a correlation id that appears in both services' logs.
@@ -69,7 +69,7 @@ A generated rubric can be too vague to grade fairly. The dry run grades a delibe
 
 ### Provider sign-in for people, a password for admins
 
-People sign in with Google or GitHub through Spring Security's OAuth2 client, so the site stores no user passwords. Only an email the provider has verified is accepted (Google's `email_verified` claim; GitHub's primary and verified address from `/user/emails`), and the same address from both is one account. Access tokens are dropped as soon as sign-in finishes.
+People sign in with Google through Spring Security's OAuth2 client, so the site stores no user passwords. Only an email Google has verified (the `email_verified` claim) is accepted. The access token is dropped as soon as sign-in finishes.
 
 Admins sign in with a password on a separate page and can never be reached through a provider: the sign-in code refuses it, and a database constraint keeps an admin from having an email or a provider account from becoming an admin.
 
@@ -107,7 +107,7 @@ This creates the `scaleit` role, the `scaleit` database and `scaleit_test` for t
 run.cmd
 ```
 
-The first run creates `.env` from `.env.example`, adds a random `GRADER_TOKEN` and stops. Open `.env`, then either paste a `GEMINI_API_KEY` and/or `GROQ_API_KEY`, or set `GRADER_MODE=stub` to run without keys. To sign in, set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10 or more characters), or set up Google or GitHub sign-in as described in [DEPLOY.md](DEPLOY.md#3-google-and-github-sign-in). Run `run.cmd` again. It starts the grader in its own window, then the app.
+The first run creates `.env` from `.env.example`, adds a random `GRADER_TOKEN` and stops. Open `.env`, then either paste a `GEMINI_API_KEY` and/or `GROQ_API_KEY`, or set `GRADER_MODE=stub` to run without keys. To sign in, set `ADMIN_USERNAME` and `ADMIN_PASSWORD` (10 or more characters), or set up Google sign-in as described in [DEPLOY.md](DEPLOY.md#3-google-sign-in). Run `run.cmd` again. It starts the grader in its own window, then the app.
 
 **2. macOS or Linux** (or Windows without `run.cmd`):
 

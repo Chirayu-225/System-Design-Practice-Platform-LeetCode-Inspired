@@ -1,8 +1,8 @@
 package dev.scaleit.auth;
 
-/** Why a Google or GitHub sign-in failed. Only the code travels in the URL; the text is looked up here. */
+/** Why a Google sign-in failed. Only the code travels in the URL; the text is looked up here. */
 public enum OAuthError {
-    EMAIL_NOT_VERIFIED("email", "That account has no verified primary email address. Verify it with the provider, then try again."),
+    EMAIL_NOT_VERIFIED("email", "That account has no verified email address. Verify it with the provider, then try again."),
     REGISTRATION_CLOSED("closed", "New accounts are closed right now."),
     NOT_ALLOWED("not-allowed", "That account can't sign in here."),
     FAILED("failed", "Sign-in didn't finish. Please try again.");

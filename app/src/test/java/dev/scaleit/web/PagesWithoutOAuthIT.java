@@ -52,6 +52,16 @@ class PagesWithoutOAuthIT extends IntegrationTestBase {
     }
 
     @Test
+    void privacyPageIsPublicAndLinkedFromTheFooter() throws Exception {
+        mvc.perform(get("/privacy")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("Last updated:")))
+                .andExpect(content().string(containsString("mailto:1dt23cd019@dsatm.edu.in")));
+        for (String page : new String[]{"/problems", "/login", "/admin/login", "/submit-problem", "/privacy"}) {
+            mvc.perform(get(page)).andExpect(content().string(containsString("href=\"/privacy\">Privacy</a>")));
+        }
+    }
+
+    @Test
     void visitorsAndUsersAreInvitedToWriteInstead() throws Exception {
         String invitation = "Wanna help by adding more problems? Mail us your CV and portfolio, "
                 + "we'd love to connect and discuss.";

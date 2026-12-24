@@ -44,6 +44,12 @@ public class ProblemController {
         this.attempts = attempts;
     }
 
+    /** Public: Google's sign-in settings link here. Keep the text true to what the code does. */
+    @GetMapping("/privacy")
+    public String privacy() {
+        return "privacy";
+    }
+
     @GetMapping("/")
     public String home() {
         return "redirect:/problems";

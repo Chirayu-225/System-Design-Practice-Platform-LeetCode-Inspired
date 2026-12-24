@@ -22,7 +22,7 @@ class RegistrationClosedIT extends IntegrationTestBase {
     @Test
     void stopsNewAccountsButLetsExistingOnesIn() {
         AppUser existing = users.saveAndFlush(AppUser.fromProvider("ada", "ada@example.com"));
-        assertEquals(existing.getId(), accounts.signIn(AuthProvider.GITHUB, "77", "ADA@example.com", "ada").getId());
+        assertEquals(existing.getId(), accounts.signIn(AuthProvider.GOOGLE, "g-1", "ADA@example.com", "ada").getId());
 
         RefusedException e = assertThrows(RefusedException.class,
                 () -> accounts.signIn(AuthProvider.GOOGLE, "g-9", "new@example.com", "new"));

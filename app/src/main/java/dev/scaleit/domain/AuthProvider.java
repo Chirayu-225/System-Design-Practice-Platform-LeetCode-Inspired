@@ -2,8 +2,7 @@ package dev.scaleit.domain;
 
 /** Where a person can sign in from. registrationId is the last part of the callback URL. */
 public enum AuthProvider {
-    GOOGLE("google", "Google"),
-    GITHUB("github", "GitHub");
+    GOOGLE("google", "Google");
 
     private final String registrationId;
     private final String label;

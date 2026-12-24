@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 
 import java.time.Instant;
 
-/** A Google or GitHub account that signs in as one of our users. */
+/** A Google account that signs in as one of our users. */
 @Entity
 @Table(name = "user_identity")
 public class UserIdentity {

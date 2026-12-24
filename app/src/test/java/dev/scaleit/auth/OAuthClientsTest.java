@@ -10,15 +10,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class OAuthClientsTest {
 
     private static OAuthProperties props(String googleId, String googleSecret, String publicUrl, String renderUrl) {
-        return new OAuthProperties(googleId, googleSecret, "gh-id", "gh-secret", publicUrl, renderUrl);
+        return new OAuthProperties(googleId, googleSecret, publicUrl, renderUrl);
     }
 
     @Test
-    void offersOnlyCompletelyConfiguredProviders() {
-        assertEquals(List.of(AuthProvider.GITHUB), OAuthClients.from(props("", "", "", ""), true).providers());
-        assertEquals(List.of(AuthProvider.GITHUB), OAuthClients.from(props("id", " ", null, null), true).providers());
-        assertEquals(List.of(AuthProvider.GOOGLE, AuthProvider.GITHUB),
-                OAuthClients.from(props("id", "secret", "", ""), true).providers());
+    void offersGoogleOnlyWhenCompletelyConfigured() {
+        assertTrue(OAuthClients.from(props("", "", "", ""), true).providers().isEmpty());
+        assertTrue(OAuthClients.from(props("id", " ", null, null), true).providers().isEmpty());
+        assertEquals(List.of(AuthProvider.GOOGLE), OAuthClients.from(props("id", "secret", "", ""), true).providers());
         assertTrue(OAuthClients.from(props("id", "secret", "", ""), false).providers().isEmpty(), "AUTH_ENABLED=false");
     }
 
@@ -31,7 +30,7 @@ class OAuthClientsTest {
     }
 
     private static String callback(String publicUrl, String renderUrl) {
-        return OAuthClients.from(props("", "", publicUrl, renderUrl), true).registrations().get(0).getRedirectUri();
+        return OAuthClients.from(props("id", "secret", publicUrl, renderUrl), true).registrations().get(0).getRedirectUri();
     }
 
     @Test

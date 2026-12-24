@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * The whole browser round trip through the real security filters, against a local server that plays Google
- * (with a properly signed ID token) and GitHub. The requests arrive as plain http, as they do behind Render.
+ * (with a properly signed ID token). The requests arrive as plain http, as they do behind Render.
  */
 @AutoConfigureMockMvc
 class OAuthSignInIT extends IntegrationTestBase {
@@ -54,8 +54,6 @@ class OAuthSignInIT extends IntegrationTestBase {
 
     // What the fake provider answers next.
     private static volatile Map<String, Object> googleClaims;
-    private static volatile Map<String, Object> githubUser;
-    private static volatile Object githubEmails;
     private static volatile String nonce;
 
     @TestBean
@@ -76,20 +74,15 @@ class OAuthSignInIT extends IntegrationTestBase {
                 "scope", "openid email", "id_token", idToken()));
         answer("/google/keys", () -> new JWKSet(key.toPublicJWK()).toJSONObject());
         answer("/google/userinfo", () -> googleClaims);
-        answer("/github/token", () -> Map.of("access_token", "t", "token_type", "bearer", "scope", "user:email"));
-        answer("/github/user/emails", () -> githubEmails);
-        answer("/github/user", () -> githubUser);
         provider.start();
         String base = "http://127.0.0.1:" + provider.getAddress().getPort();
 
         OAuthClients real = OAuthClients.from(
-                new OAuthProperties("google-id", "google-secret", "github-id", "github-secret", "", SITE), true);
+                new OAuthProperties("google-id", "google-secret", "", SITE), true);
         return new OAuthClients(real.registrations().stream().map(r -> {
             String p = base + "/" + r.getRegistrationId();
-            var b = ClientRegistration.withClientRegistration(r).tokenUri(p + "/token");
-            return r.getRegistrationId().equals("google")
-                    ? b.jwkSetUri(p + "/keys").userInfoUri(p + "/userinfo").build()
-                    : b.userInfoUri(p + "/user").build();
+            return ClientRegistration.withClientRegistration(r)
+                    .tokenUri(p + "/token").jwkSetUri(p + "/keys").userInfoUri(p + "/userinfo").build();
         }).toList());
     }
 
@@ -132,21 +125,10 @@ class OAuthSignInIT extends IntegrationTestBase {
     @BeforeEach
     void profiles() {
         google("g-1", "ada@example.com", true);
-        github(77, "ada-l", List.of(email("ada@example.com", true, true)));
     }
 
     private static void google(String sub, String email, Object verified) {
         googleClaims = Map.of("sub", sub, "email", email, "email_verified", verified);
-    }
-
-    private static void github(int id, String login, Object emails) {
-        // The public profile email is not proof of anything and must be ignored.
-        githubUser = Map.of("id", id, "login", login, "email", "public-profile@example.com");
-        githubEmails = emails;
-    }
-
-    private static Map<String, Object> email(String address, boolean primary, boolean verified) {
-        return Map.of("email", address, "primary", primary, "verified", verified);
     }
 
     private record Result(String location, CurrentUser user) {
@@ -208,34 +190,35 @@ class OAuthSignInIT extends IntegrationTestBase {
         assertEquals(0, users.count());
     }
 
-    @Test
-    void githubNeedsAnEmailThatIsBothPrimaryAndVerified() throws Exception {
-        github(77, "ada-l", List.of(email("ada@example.com", true, false), email("other@example.com", false, true)));
-        assertRefused(signIn("github"), "email");
-        github(77, "ada-l", List.of());
-        assertRefused(signIn("github"), "email");
-        assertEquals(0, users.count());
-
-        github(77, "ada-l", List.of(email("other@example.com", false, true), email("ada@example.com", true, true)));
-        Result r = signIn("github");
-        assertEquals("ada-l", r.user().username());
-        assertEquals("ada@example.com", users.findById(r.user().id()).orElseThrow().getEmail());
-    }
-
     // ------------------------------------------------------------------ linking
 
     @Test
     void theSameVerifiedEmailIsOneAccountWhateverItsCase() throws Exception {
-        long viaGoogle = signIn("google").user().id();
-        github(77, "ada-l", List.of(email("Ada@Example.COM", true, true)));
+        long first = signIn("google").user().id();
+        google("g-other", "Ada@Example.COM", true);
 
-        assertEquals(viaGoogle, signIn("github").user().id());
+        assertEquals(first, signIn("google").user().id());
         assertEquals(1, users.count());
         assertEquals(2, identities());
 
-        // A linked account is recognised by its permanent id, even after its email changes.
-        github(77, "renamed", List.of(email("new@example.com", true, true)));
-        assertEquals(viaGoogle, signIn("github").user().id());
+        // A known account is recognised by its permanent id, even after its email changes.
+        google("g-1", "new@example.com", true);
+        assertEquals(first, signIn("google").user().id());
+    }
+
+    /** GitHub sign-in was removed; the rows it made stay in the database and must not get in the way. */
+    @Test
+    void someoneWhoUsedGithubGetsTheSameAccountWithGoogle() throws Exception {
+        AppUser old = users.saveAndFlush(AppUser.fromProvider("ada-l", "ada@example.com"));
+        jdbc.update("INSERT INTO user_identity (user_id, provider, subject) VALUES (?, 'GITHUB', '77')", old.getId());
+
+        Result r = signIn("google");
+
+        assertEquals(old.getId(), r.user().id());
+        assertEquals("ada-l", r.user().username());
+        assertEquals(2, identities(), "the old row is kept");
+        mvc.perform(get("/oauth2/authorization/github"))
+                .andExpect(result -> assertEquals(404, result.getResponse().getStatus()));
     }
 
     @Test
@@ -297,7 +280,7 @@ class OAuthSignInIT extends IntegrationTestBase {
 
     @Test
     void aCallbackThatThisBrowserDidNotStartIsRefused() throws Exception {
-        MvcResult r = mvc.perform(get("/login/oauth2/code/github").param("code", "c").param("state", "forged")).andReturn();
+        MvcResult r = mvc.perform(get("/login/oauth2/code/google").param("code", "c").param("state", "forged")).andReturn();
         assertEquals("/login?error=failed", r.getResponse().getRedirectedUrl());
         assertTrue(Sessions.current(r.getRequest()).isEmpty());
         assertEquals(403, mvc.perform(post("/logout")).andReturn().getResponse().getStatus(), "our CSRF check still runs");
