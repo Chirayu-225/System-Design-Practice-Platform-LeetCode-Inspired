@@ -11,13 +11,13 @@ ScaleIT is a system-design practice site in the style of LeetCode. You pick a pr
 ## Features
 
 - **Problem board** with full-text search (Postgres `tsvector` + GIN), filters for domain, level, topic tag and your progress (not started, attempted, solved), and paging. Every filtered view is a shareable URL, and unknown filter values are ignored rather than rejected.
-- **Four domains, three levels:** DBMS, SDE, AI Engineering and AI Security, at Learner, Experienced and Senior level..
+- **Four domains, three levels:** DBMS, SDE, AI Engineering and AI Security, at Learner, Experienced and Senior level.
 - **Answer editor** with Markdown and Mermaid rendering.
 - **AI grading** on six dimensions (requirements, architecture, data model, scalability, trade-offs, reliability and security) with per-dimension comments, strengths and gaps. Each problem sets its own dimension weights, and the overall score is computed by the Java app, not by the model.
 - **Improvement step:** a second job writes a full rewrite for weak answers or targeted additions for strong ones.
 - **Accounts:** sign in with Google, per-user history and progress. Attempts are private. Admins have a separate password sign-in. The site has a [privacy page](https://scaleit-app.onrender.com/privacy).
 - **Open-ended catalogue:** problems can come from an admin editor, JSON import and export, or an AI generator. All go through one validation gate and a draft, review, publish lifecycle.
-- **Dry run** for AI-generated and user-submitted problems before they can be published (see the design notes below).
+- **Dry run** for AI-generated problems before they can be published (see the design notes below).
 - **Operations:** health check that includes the grader, metrics for grade latency, queue depth, dead jobs and token use, and a correlation id that appears in both services' logs.
 
 ![A graded answer](docs/screenshots/result.png)
@@ -63,17 +63,19 @@ The model calls live in a small Python service, because the provider SDK and pro
 
 ### A dry run for AI-generated problems
 
-A generated rubric can be too vague to grade fairly. The dry run grades a deliberately weak, vague answer against the new rubric: a usable rubric scores it below 4.0, and a higher score means the rubric rewards anything. AI-generated and user-submitted problems cannot be published until a dry run passes, and editing a draft clears the result. Published problems are frozen, and every attempt keeps a snapshot of its rubric, so an old grade keeps its meaning.
+A generated rubric can be too vague to grade fairly. The dry run grades a deliberately weak, vague answer against the new rubric: a usable rubric scores it below 4.0, and a higher score means the rubric rewards anything. AI-generated problems cannot be published until a dry run passes, and editing a draft clears the result. Published problems are frozen, and every attempt keeps a snapshot of its rubric, so an old grade keeps its meaning.
 
 *Limits.* It catches one failure (a rubric that is too lenient) and nothing else. It does not check that the problem is good, that the rubric is correct, or that the grader is not too harsh, and the dry run is itself a model call, so it is noisy. An admin still reviews every problem before it goes live.
 
-### Provider sign-in for people, a password for admins
+### Google sign-in for people, a password for admins
 
-People sign in with Google through Spring Security's OAuth2 client, so the site stores no user passwords. Only an email Google has verified (the `email_verified` claim) is accepted. The access token is dropped as soon as sign-in finishes.
+![Sign-in page](docs/screenshots/sign-in.png)
 
-Admins sign in with a password on a separate page and can never be reached through a provider: the sign-in code refuses it, and a database constraint keeps an admin from having an email or a provider account from becoming an admin.
+People sign in with Google through Spring Security's OAuth2 client, so new users never give the site a password. Only an email Google has verified (the `email_verified` claim) is accepted. The access token is dropped as soon as sign-in finishes.
 
-Spring Security does only the provider handshake. The rest is hand-built: PBKDF2-HMAC-SHA256 with 600,000 iterations and a random salt for admin passwords, a new session id on sign-in, `HttpOnly` and `SameSite=Lax` cookies, a per-session CSRF token on every POST, and failed-sign-in throttling for the admin page (10 per account or 30 per address in 15 minutes, checked before the password). Access is enforced by `@RequireUser` and `@RequireAdmin` annotations; a normal user who opens an admin URL gets a 404. It was built this way to make the mechanics explicit.
+Admins sign in with a password on a separate page and can never be reached through Google: the sign-in code refuses it, and a database constraint keeps an admin account from having an email and an account with an email from becoming an admin.
+
+Spring Security does only the Google handshake. The rest is hand-built: PBKDF2-HMAC-SHA256 with 600,000 iterations and a random salt for admin passwords, a new session id on sign-in, `HttpOnly` and `SameSite=Lax` cookies, a per-session CSRF token on every POST, and failed-sign-in throttling for the admin page (10 per account or 30 per address in 15 minutes, checked before the password). Access is enforced by `@RequireUser` and `@RequireAdmin` annotations; a normal user who opens an admin URL gets a 404. It was built this way to make the mechanics explicit.
 
 *Limits.* This has not been audited. Sessions and throttle counters live in memory, so a restart signs everyone out and several instances would not share them. There is no admin password reset or MFA, and two accounts that already exist can't be merged. For a larger deployment I would use a shared session store. `AUTH_ENABLED=false` is a local testing switch that makes everyone an admin called `dev`; never expose it.
 

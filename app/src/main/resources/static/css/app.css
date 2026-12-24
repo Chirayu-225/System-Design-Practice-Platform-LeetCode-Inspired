@@ -49,9 +49,9 @@
         --text: #0f172a;
         --text-2: #334155;
         --muted: #5b6b80;
-        --accent: #0284c7;
-        --accent-soft: rgba(2, 132, 199, 0.09);
-        --accent-line: rgba(2, 132, 199, 0.4);
+        --accent: #0369a1;
+        --accent-soft: rgba(3, 105, 161, 0.09);
+        --accent-line: rgba(3, 105, 161, 0.4);
         --good: #059669;
         --mid: #b45309;
         --low: #dc2626;
@@ -629,4 +629,15 @@ details.reference > summary::-webkit-details-marker { display: none; }
     .nav-inner { flex-wrap: wrap; height: auto; padding-top: 0.6rem; padding-bottom: 0.45rem; row-gap: 0.45rem; }
     .nav-links { order: 3; width: 100%; flex-wrap: wrap; }
     .nav-links a { padding: 0.35rem 0.6rem; white-space: nowrap; }
+}
+
+/* Light mode's accent is darker, so filled buttons need white text. */
+@media (prefers-color-scheme: light) {
+    .btn-primary { color: #ffffff; }
+    .btn-primary:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation: none !important; transition: none !important; }
 }
