@@ -172,8 +172,8 @@ pre code { background: none; padding: 0; }
 .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 58px; }
 .brand { display: inline-flex; align-items: center; gap: 0.6rem; color: var(--text); font-weight: 700; font-size: 1.08rem; letter-spacing: -0.02em; }
 .brand:hover { text-decoration: none; }
-.brand .it { color: var(--accent); }
-.brand svg { color: var(--accent); }
+.brand .it, .logo-lg .it { color: var(--accent); }
+.logo-mark { width: 24px; height: 24px; flex: none; color: var(--accent); }
 .brand .ver { font-family: var(--mono); font-size: 0.66rem; font-weight: 500; color: var(--muted);
     border: 1px solid var(--border); border-radius: 4px; padding: 0 0.35rem; letter-spacing: 0.04em; }
 .nav-links { display: flex; gap: 0.3rem; }
@@ -590,3 +590,43 @@ details.reference > summary { display: inline-block; cursor: pointer; list-style
 details.reference > summary::-webkit-details-marker { display: none; }
 .mermaid-fallback { margin: 0.8rem 0; }
 .mermaid-fallback pre { margin: 0.3rem 0 0; overflow-x: auto; }
+
+/* ---------- sign-in, admin sign-in and submit pages ---------- */
+
+.auth-page { padding-top: 3rem; }
+.logo-lg { display: inline-flex; align-items: center; gap: 0.3em; color: var(--text); font-size: 2.75rem; font-weight: 700;
+    letter-spacing: -0.03em; line-height: 1.1; }
+.logo-lg:hover { text-decoration: none; }
+.logo-lg .logo-mark { width: 1.15em; height: 1.15em; }
+.auth-page a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.auth-page .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* One column (logo, card, then the details) on small screens; two columns from 900px. */
+.auth-split { display: grid; gap: 1.75rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: "intro" "card" "more";
+    max-width: 30rem; margin: 0 auto; }
+.auth-intro { grid-area: intro; }
+.auth-split > .auth-card { grid-area: card; margin: 0; }
+.auth-more { grid-area: more; }
+.auth-tagline { margin: 0.9rem 0 0; font-size: 1.2rem; color: var(--text-2); }
+.auth-points { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; gap: 0.55rem; color: var(--text-2); }
+.auth-points li::before { content: "▸ "; color: var(--accent); }
+.auth-diagram { display: block; width: 100%; max-width: 27rem; height: auto; }
+@media (min-width: 900px) {
+    .auth-split { grid-template-columns: minmax(0, 1fr) minmax(0, 25rem); grid-template-areas: "intro card" "more card";
+        grid-template-rows: auto 1fr; column-gap: 4rem; max-width: 60rem; }
+    .auth-split > .auth-card { align-self: center; }
+}
+
+.auth-solo { text-align: center; }
+.auth-solo .auth-card { margin-top: 1.75rem; text-align: left; }
+
+/* Google's own button image: never recoloured, restyled or stretched. */
+.google-btn { justify-self: center; display: block; line-height: 0; border-radius: 5px; }
+.google-btn img { width: 225px; height: 50px; }
+
+/* Phones: the menu gets its own row, so it no longer pushes the page sideways. */
+@media (max-width: 700px) {
+    .nav-inner { flex-wrap: wrap; height: auto; padding-top: 0.6rem; padding-bottom: 0.45rem; row-gap: 0.45rem; }
+    .nav-links { order: 3; width: 100%; flex-wrap: wrap; }
+    .nav-links a { padding: 0.35rem 0.6rem; white-space: nowrap; }
+}

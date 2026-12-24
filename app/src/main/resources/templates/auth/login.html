@@ -4,15 +4,26 @@
 <body>
 <header th:replace="~{fragments/layout :: nav('')}"></header>
 
-<main class="page">
-    <div class="container narrow">
+<main class="page auth-page">
+    <div class="container auth-split">
+        <div class="auth-intro">
+            <a class="logo-lg" th:href="@{/problems}" aria-label="ScaleIT home">
+                <th:block th:replace="~{fragments/layout :: logo}"></th:block>
+            </a>
+            <h1 class="auth-tagline">Practise system design like it's the real round.</h1>
+        </div>
+
         <section class="panel ticks auth-card">
             <div class="panel-head"><span class="eyebrow">Sign in</span></div>
             <div class="panel-body form-stack">
                 <div th:if="${error != null}" class="alert error" th:text="${error}">Sign-in didn't finish.</div>
                 <th:block th:unless="${providers.isEmpty()}">
-                    <a th:each="p : ${providers}" class="btn btn-primary" th:href="@{/oauth2/authorization/{id}(id=${p.registrationId()})}"
-                       th:text="'Continue with ' + ${p.label()}">Continue with Google</a>
+                    <a th:each="p : ${providers}" class="google-btn" th:href="@{/oauth2/authorization/{id}(id=${p.registrationId()})}">
+                        <picture>
+                            <source media="(prefers-color-scheme: light)" th:srcset="@{/vendor/google/signin-light.png}">
+                            <img th:src="@{/vendor/google/signin-dark.png}" width="225" height="50" alt="Sign in with Google">
+                        </picture>
+                    </a>
                     <p class="small muted" th:if="${registrationOpen}">Your account is made the first time you sign in.
                         We keep your verified email address and Google account ID, to recognise you.
                         See <a th:href="@{/privacy}">Privacy</a>.</p>
@@ -21,6 +32,22 @@
                 <p th:if="${providers.isEmpty()}" class="muted">Sign-in isn't available right now. You can still browse every problem.</p>
             </div>
         </section>
+
+        <div class="auth-more">
+            <ul class="auth-points">
+                <li>Practise system design problems</li>
+                <li>Get scores against a rubric</li>
+                <li>Track your progress</li>
+            </ul>
+            <svg class="auth-diagram" viewBox="0 0 400 150" aria-hidden="true">
+                <path class="dg-edge" d="M84 45 H158 M242 45 H316 M200 66 V104"/>
+                <path class="dg-flow" d="M84 45 H158 M242 45 H316 M200 66 V104"/>
+                <g class="dg-node"><rect x="1" y="24" width="83" height="42" rx="6"/><text x="42" y="49" text-anchor="middle">CLIENT</text></g>
+                <g class="dg-node accent"><rect x="158" y="24" width="84" height="42" rx="6"/><text x="200" y="49" text-anchor="middle">SERVICE</text></g>
+                <g class="dg-node"><rect x="316" y="24" width="83" height="42" rx="6"/><text x="357" y="49" text-anchor="middle">CACHE</text></g>
+                <g class="dg-node"><rect x="158" y="104" width="84" height="42" rx="6"/><text x="200" y="129" text-anchor="middle">DATABASE</text></g>
+            </svg>
+        </div>
     </div>
 </main>
 

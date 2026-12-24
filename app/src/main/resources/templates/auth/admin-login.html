@@ -4,8 +4,11 @@
 <body>
 <header th:replace="~{fragments/layout :: nav('')}"></header>
 
-<main class="page">
-    <div class="container narrow">
+<main class="page auth-page">
+    <div class="container narrow auth-solo">
+        <a class="logo-lg" th:href="@{/problems}" aria-label="ScaleIT home">
+            <th:block th:replace="~{fragments/layout :: logo}"></th:block>
+        </a>
         <form class="panel ticks auth-card" method="post" th:action="@{/admin/login}">
             <div class="panel-head"><span class="eyebrow">Admin sign-in</span></div>
             <div class="panel-body form-stack">
