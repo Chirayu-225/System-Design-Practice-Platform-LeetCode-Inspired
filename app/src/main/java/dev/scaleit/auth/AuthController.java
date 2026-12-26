@@ -1,5 +1,6 @@
 package dev.scaleit.auth;
 
+import dev.scaleit.auth.UserService.BusyException;
 import dev.scaleit.auth.UserService.ThrottledException;
 import dev.scaleit.domain.AppUser;
 import jakarta.servlet.http.HttpServletRequest;
@@ -68,6 +69,9 @@ public class AuthController {
         } catch (ThrottledException e) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             return loginError(model, username, next, "Too many failed sign-ins. Wait 15 minutes and try again.");
+        } catch (BusyException e) {
+            response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+            return loginError(model, username, next, "Another sign-in is being checked. Try again in a few seconds.");
         }
         if (admin.isEmpty()) {
             // The address is what throttling counts: after deploying, this shows the proxy setup is right.
