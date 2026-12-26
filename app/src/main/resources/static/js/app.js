@@ -1,6 +1,7 @@
 // Progressive enhancement only: every page works server-rendered without this file.
 
 let editor = null;
+const PAGE = location.pathname; // htmx changes the address after a submission; the draft belongs to this page
 
 function initEditor() {
     const textarea = document.getElementById("answer");
@@ -11,7 +12,7 @@ function initEditor() {
         forceSync: true, // keep <textarea> in sync so the HTMX form posts the latest text
         spellChecker: false,
         autoDownloadFontAwesome: false, // icons are self-hosted in /vendor/font-awesome
-        autosave: { enabled: true, uniqueId: "answer:" + location.pathname, delay: 2000 },
+        autosave: { enabled: true, uniqueId: "answer:" + PAGE, delay: 2000 },
         placeholder: textarea.getAttribute("placeholder"),
         toolbar: ["heading", "bold", "italic", "|", "unordered-list", "ordered-list", "code", "table",
                   "|", "preview", "side-by-side", "fullscreen"],
@@ -105,11 +106,57 @@ document.addEventListener("submit", (evt) => {
 
 document.addEventListener("htmx:afterSettle", (evt) => renderMermaid(evt.target));
 
-// Clear the saved draft once an attempt has been accepted.
+// EasyMDE forgets the saved draft on every submit of its form. Save it again at once (this listener runs
+// after the editor's own): only an accepted attempt may remove it.
+document.addEventListener("submit", (evt) => {
+    if (editor && evt.target.matches?.("form[hx-post]")) editor.autosave();
+});
+
 document.addEventListener("htmx:afterRequest", (evt) => {
     const form = evt.detail.elt;
     const accepted = evt.detail.xhr?.getResponseHeader("HX-Push-Url"); // absent on validation errors
     if (form?.matches?.("form[hx-post]") && accepted && editor) {
+        clearTimeout(editor._autosave_timeout); // a save still waiting from the last keystrokes
         editor.clearAutosavedValue();
     }
 });
+
+function draftIsSaved() {
+    try {
+        return localStorage.getItem("smde_answer:" + PAGE) === editor?.value();
+    } catch (e) {
+        return false; // storage is blocked
+    }
+}
+
+// htmx shows nothing for an error status or a dead connection, so a refused submission looked like a dead
+// button. Say what happened, and whether the text is safe.
+function showSubmitFailure(evt) {
+    const form = evt.detail.elt;
+    if (!form?.matches?.("form[hx-post]")) return; // a background poll: it tries again by itself
+    const status = evt.detail.xhr?.status;
+    const saved = draftIsSaved();
+    const box = document.createElement("div");
+    box.className = "alert error";
+    box.setAttribute("role", "alert");
+    const what = document.createElement("strong");
+    const next = document.createElement("p");
+    if (status === 403) { // the CSRF check: the server restarted or the session timed out
+        what.textContent = "Your session has ended, so your answer wasn't submitted.";
+        const link = document.createElement("a");
+        link.href = "/login?next=" + encodeURIComponent(PAGE);
+        link.textContent = "Sign in again";
+        next.append(link, saved ? ". Your text is saved as a draft in this browser and will be here when you come back."
+                                : ". Copy your text first: this browser didn't save a draft.");
+    } else {
+        what.textContent = status ? "Something went wrong (error " + status + "). Your answer may not have been submitted."
+                                  : "The site couldn't be reached. Check your connection.";
+        next.append(saved ? "Your text is saved as a draft in this browser. Wait a minute, then submit again."
+                          : "Wait a minute, then submit again. Copy your text before you leave this page.");
+    }
+    box.append(what, next);
+    document.querySelector(form.getAttribute("hx-target")).replaceChildren(box);
+}
+
+document.addEventListener("htmx:responseError", showSubmitFailure);
+document.addEventListener("htmx:sendError", showSubmitFailure);

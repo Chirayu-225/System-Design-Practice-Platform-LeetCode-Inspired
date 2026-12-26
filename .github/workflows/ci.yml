@@ -49,6 +49,10 @@ jobs:
       - name: mvn verify
         working-directory: app
         run: mvn --batch-mode --no-transfer-progress verify
+      # The page script, with Node's own test runner (Node is part of the runner image; nothing to install).
+      - name: Page script tests
+        working-directory: app
+        run: node --test src/test/js/app.test.mjs
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4

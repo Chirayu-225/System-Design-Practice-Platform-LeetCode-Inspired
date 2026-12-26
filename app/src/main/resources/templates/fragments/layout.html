@@ -6,6 +6,8 @@
     <title th:text="${title} + ' · ScaleIT'">ScaleIT</title>
     <!-- app.js copies this into an X-CSRF-Token header on every htmx request -->
     <meta name="csrf-token" th:content="${csrfToken}">
+    <!-- No copy of a page (with a private answer in it) in local storage; Back loads the page again. -->
+    <meta name="htmx-config" content='{"historyCacheSize":0,"refreshOnHistoryMiss":true}'>
     <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
     <!-- Everything is self-hosted under /vendor: no CDN can change (or be hijacked to change) the scripts this page runs. -->
     <link rel="stylesheet" th:href="@{/vendor/fonts/fonts.css}">

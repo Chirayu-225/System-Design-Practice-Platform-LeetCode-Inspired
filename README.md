@@ -139,10 +139,11 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev
 
 ```
 cd app && mvn verify          # unit tests, then integration tests on the scaleit_test database
+cd app && node --test src/test/js/app.test.mjs   # the page script (Node 20+, no packages)
 cd grader && python -m pytest -q
 ```
 
-Neither needs an API key. The integration tests wipe the attempt and job tables, so they refuse to run on any database whose name does not end in `_test`. All settings live in the single root `.env` file; the tuning knobs (timeouts, lease, concurrency, retries, rate limits) are commented in `app/src/main/resources/application.yml`.
+None of them needs an API key. The integration tests wipe the attempt and job tables, so they refuse to run on any database whose name does not end in `_test`. All settings live in the single root `.env` file; the tuning knobs (timeouts, lease, concurrency, retries, rate limits) are commented in `app/src/main/resources/application.yml`.
 
 ## Tech stack
 
