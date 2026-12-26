@@ -76,6 +76,7 @@ function openProblemPage() {
     document.fire("DOMContentLoaded", {});
     return {
         store, result, document, form,
+        options: editor.options,
         type: (text) => editor.type(text),
         tick: () => { timers.forEach((fn) => fn()); timers.clear(); },
         submit() {
@@ -166,4 +167,9 @@ test("htmx keeps no copy of pages in the browser, and Back loads the page again"
     const config = JSON.parse(LAYOUT.match(/<meta name="htmx-config" content='([^']+)'/)?.[1] ?? "{}");
     assert.equal(config.historyCacheSize, 0);
     assert.equal(config.refreshOnHistoryMiss, true);
+});
+
+// What the sanitizer lets through needs a real DOM; this only checks that the editor uses it.
+test("the editor's preview does not show the text's raw HTML as it is", () => {
+    assert.equal(openProblemPage().options.renderingConfig?.sanitizerFunction?.name, "sanitizePreview");
 });

@@ -3,6 +3,28 @@
 let editor = null;
 const PAGE = location.pathname; // htmx changes the address after a submission; the draft belongs to this page
 
+// EasyMDE's preview keeps raw HTML from the text, scripts included. Be as strict as the server's renderer:
+// only the tags Markdown makes stay, any other tag is shown as text, and links go to web or mail addresses.
+const PREVIEW_TAGS = new Set(["a", "blockquote", "br", "code", "del", "em", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "img",
+    "input", "li", "ol", "p", "pre", "strong", "table", "tbody", "td", "th", "thead", "tr", "ul"]);
+const PREVIEW_ATTRIBUTES = new Set(["align", "alt", "checked", "disabled", "href", "src", "start", "title", "type"]);
+const SAFE_URL = /^(https?:|mailto:|[/?#]|[^:]*$)/i;
+
+function sanitizePreview(html) {
+    const body = new DOMParser().parseFromString(html, "text/html").body; // an inert document: nothing in it runs or loads
+    for (const el of [...body.querySelectorAll("*")]) {
+        if (!PREVIEW_TAGS.has(el.localName) || (el.localName === "input" && el.type !== "checkbox")) {
+            el.replaceWith(el.outerHTML); // a string argument becomes text
+            continue;
+        }
+        for (const name of el.getAttributeNames()) {
+            const unsafeUrl = (name === "href" || name === "src") && !SAFE_URL.test(el.getAttribute(name));
+            if (!PREVIEW_ATTRIBUTES.has(name) || unsafeUrl) el.removeAttribute(name);
+        }
+    }
+    return body.innerHTML;
+}
+
 function initEditor() {
     const textarea = document.getElementById("answer");
     if (!textarea || editor || typeof EasyMDE === "undefined") return;
@@ -17,6 +39,7 @@ function initEditor() {
         toolbar: ["heading", "bold", "italic", "|", "unordered-list", "ordered-list", "code", "table",
                   "|", "preview", "side-by-side", "fullscreen"],
         status: false,
+        renderingConfig: { sanitizerFunction: sanitizePreview },
         minHeight: "400px",
     });
 
