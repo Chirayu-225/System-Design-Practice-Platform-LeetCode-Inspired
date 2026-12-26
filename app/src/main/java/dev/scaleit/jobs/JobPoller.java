@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Pulls jobs from the queue and runs them, never more than grader.max-concurrency at a time
@@ -42,6 +43,11 @@ public class JobPoller {
     private final Set<ClaimedJob> inFlight = ConcurrentHashMap.newKeySet();
     private final Duration shutdownGrace;
     private volatile boolean running = true;
+    /**
+     * One poll at a time. A ReentrantLock, not "synchronized": on Java 21 a virtual thread that waits inside
+     * "synchronized" (here: for a database connection) keeps its carrier thread, and with one CPU there is only one.
+     */
+    private final ReentrantLock polling = new ReentrantLock();
 
     @org.springframework.beans.factory.annotation.Autowired
     public JobPoller(JobQueue queue, JobRunner runner, GraderProperties props) {
@@ -73,7 +79,16 @@ public class JobPoller {
         }
     }
 
-    synchronized void poll() {
+    void poll() {
+        polling.lock();
+        try {
+            claimAndStart();
+        } finally {
+            polling.unlock();
+        }
+    }
+
+    private void claimAndStart() {
         int free = slots.availablePermits();
         if (!running || free == 0) {
             return;
@@ -86,7 +101,7 @@ public class JobPoller {
             return;
         }
         for (ClaimedJob job : jobs) {
-            slots.acquireUninterruptibly(); // never blocks: only this synchronized method acquires
+            slots.acquireUninterruptibly(); // never blocks: only this method acquires, one poll at a time
             inFlight.add(job);
             try {
                 workers.execute(() -> {
@@ -115,8 +130,11 @@ public class JobPoller {
      */
     @PreDestroy
     void shutdown() throws InterruptedException {
-        synchronized (this) { // wait out a poll() that is mid-claim, so no job is claimed after this point
+        polling.lock(); // wait out a poll() that is mid-claim, so no job is claimed after this point
+        try {
             running = false;
+        } finally {
+            polling.unlock();
         }
         workers.shutdown();
         if (workers.awaitTermination(shutdownGrace.toMillis(), TimeUnit.MILLISECONDS)) {
