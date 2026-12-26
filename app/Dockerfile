@@ -20,14 +20,18 @@ COPY --from=build /build/out/app.jar app.jar
 USER scaleit
 
 # Sized for a 512 MB instance: heap 256 MB, the rest for metaspace, code cache, threads and buffers.
-ENV JAVA_TOOL_OPTIONS="-Xms64m -Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=32m -Xss512k -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"
+# parallelism=4: a small host shows the JVM one CPU, which would mean one carrier thread for all virtual threads,
+# so a single password check (pure CPU work) would stop every other request until it is done.
+ENV JAVA_TOOL_OPTIONS="-Xms64m -Xmx256m -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=32m -Xss512k -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djdk.virtualThreadScheduler.parallelism=4"
 
 # Safe defaults for a public deployment. The host sets PORT.
+# DB_STARTUP_RETRY_MS: a sleeping database may need a few seconds, so connecting at startup is retried for a minute.
 ENV SERVER_ADDRESS=0.0.0.0 \
     SESSION_COOKIE_SECURE=true \
     AUTH_ENABLED=true \
     GRADING_DAILY_LIMIT=50 \
     SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=5 \
+    DB_STARTUP_RETRY_MS=60000 \
     MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health \
     MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS=never
 EXPOSE 8080

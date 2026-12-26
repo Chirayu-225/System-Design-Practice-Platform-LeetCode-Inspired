@@ -11,6 +11,13 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/scaleit}
     username: ${DB_USER:scaleit}
     password: ${DB_PASSWORD:scaleit}
+    hikari:
+      # How long a request or a poll waits for a free connection before it fails (Hikari's default is 30 s).
+      # Set it here, not as SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: Spring reads that name as "connection.timeout",
+      # calls the pool's getConnection() while configuring it, and never gives that connection back.
+      connection-timeout: 5000
+      # How long to keep trying to connect at startup (ms). 1 = try once.
+      initialization-fail-timeout: ${DB_STARTUP_RETRY_MS:1}
   jpa:
     # Flyway owns the schema. Hibernate never touches DDL.
     hibernate:

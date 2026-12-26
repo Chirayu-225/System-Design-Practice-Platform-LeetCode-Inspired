@@ -117,7 +117,7 @@ The first build takes several minutes.
 | `PORT`, `RENDER_EXTERNAL_URL` | set by Render | do not add them; the second gives the https callback address |
 | `PUBLIC_URL` | optional, you | only for a custom domain, e.g. `https://scaleit.example.com`; also change the callback URLs in step 3 |
 
-The image also sets `SERVER_ADDRESS=0.0.0.0`, JVM memory limits, a database pool of 5, and limits `/actuator` to a health check without details. Leave `SPRING_PROFILES_ACTIVE` unset (no `dev` profile).
+The image also sets `SERVER_ADDRESS=0.0.0.0`, JVM memory limits, 4 carrier threads for requests, a database pool of 5 with a 5 second wait, and limits `/actuator` to a health check without details. Leave `SPRING_PROFILES_ACTIVE` unset (no `dev` profile).
 
 ### `scaleit-grader` variables
 
