@@ -14,10 +14,11 @@
     <link rel="stylesheet" th:href="@{/vendor/font-awesome/css/font-awesome.min.css}">
     <link rel="stylesheet" th:href="@{/vendor/easymde.min.css}">
     <link rel="stylesheet" th:href="@{/css/app.css}">
+    <!-- Browsers keep these files for a while: change v together with the file, so nobody runs an old one. -->
     <script th:src="@{/vendor/htmx.min.js}" defer></script>
     <script th:src="@{/vendor/easymde.min.js}" defer></script>
-    <script th:src="@{/vendor/mermaid.min.js}" defer></script>
-    <script th:src="@{/js/app.js}" defer></script>
+    <script th:src="@{/vendor/mermaid.min.js(v='11.16.1')}" defer></script>
+    <script th:src="@{/js/app.js(v='2026-12-27')}" defer></script>
 </head>
 <body>
 

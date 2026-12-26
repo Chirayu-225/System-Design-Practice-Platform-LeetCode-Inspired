@@ -25,6 +25,9 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequ
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.NullSecurityContextRepository;
+import org.springframework.security.web.header.writers.CacheControlHeadersWriter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 
 import java.io.IOException;
 
@@ -37,6 +40,15 @@ import java.io.IOException;
 public class SecurityConfig {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
+    /**
+     * The second barrier behind escaping: even if text from an answer reaches the page as markup, the browser runs
+     * only our own script files and loads nothing from other sites. Inline styles are allowed because Mermaid's
+     * drawings and our templates use them. Google sign-in is a link and a redirect, so form-action needs no exception.
+     */
+    private static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            + "img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; "
+            + "frame-ancestors 'none'";
 
     @Bean
     OAuthClients oAuthClients(OAuthProperties oauth, AuthProperties auth) {
@@ -51,8 +63,15 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)      // we carry "next" ourselves
-                // Static files stay cacheable.
-                .headers(h -> h.cacheControl(c -> c.disable()))
+                .headers(h -> h
+                        // Pages hold private answers: no copy may stay in the browser. Static files stay cacheable.
+                        .cacheControl(c -> c.disable())
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                request -> !isStaticFile(request), new CacheControlHeadersWriter()))
+                        .contentSecurityPolicy(c -> c.policyDirectives(CONTENT_SECURITY_POLICY))
+                        // For any request: behind the hosting proxy we only see plain http. Browsers ignore it on http://localhost.
+                        .httpStrictTransportSecurity(c -> c.requestMatcher(AnyRequestMatcher.INSTANCE)
+                                .maxAgeInSeconds(31_536_000).includeSubDomains(false)))
                 // The signed-in user lives in our session attribute, never in a second place.
                 .securityContext(c -> c.securityContextRepository(new NullSecurityContextRepository()));
         if (!clients.registrations().isEmpty()) {
@@ -67,6 +86,11 @@ public class SecurityConfig {
                     .failureHandler(SecurityConfig::failed));
         }
         return http.build();
+    }
+
+    private static boolean isStaticFile(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return path.startsWith("/css/") || path.startsWith("/js/") || path.startsWith("/vendor/") || path.equals("/favicon.svg");
     }
 
     private static void signIn(HttpServletRequest request, HttpServletResponse response, Authentication auth,
