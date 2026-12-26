@@ -32,6 +32,8 @@ public interface AttemptRepository extends JpaRepository<Attempt, Long> {
 
     long countByCreatedAtGreaterThanEqual(Instant since);
 
+    long countByUserIdAndCreatedAtGreaterThanEqual(Long userId, Instant since);
+
     /** Held until the transaction ends, so two submissions can't both take the day's last slot. */
     @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(727001)", nativeQuery = true)
     int lockDailyQuota();

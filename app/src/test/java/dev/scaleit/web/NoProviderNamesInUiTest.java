@@ -14,7 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Learners and admins never see which model or provider graded something; it stays in the database and logs. */
+/**
+ * Learners and admins never see which model or provider graded something; it stays in the database and logs.
+ * The privacy page is the exception: people must be able to read which companies receive their answers.
+ */
 class NoProviderNamesInUiTest {
 
     private static final Pattern NAMES = Pattern.compile("groq|gemini|gpt-oss|openai|llama|modelLabel|gradeModel",
@@ -26,7 +29,7 @@ class NoProviderNamesInUiTest {
         assertTrue(Files.isDirectory(resources.resolve("templates")), "run from the app/ directory");
         List<Path> files;
         try (Stream<Path> walk = Files.walk(resources.resolve("templates"))) {
-            files = Stream.concat(walk.filter(Files::isRegularFile), Stream.of(resources.resolve("static/js/app.js"))).toList();
+            files = Stream.concat(walk.filter(Files::isRegularFile).filter(f -> !f.endsWith("privacy.html")), Stream.of(resources.resolve("static/js/app.js"))).toList();
         }
         assertTrue(files.size() > 10);
         for (Path file : files) {

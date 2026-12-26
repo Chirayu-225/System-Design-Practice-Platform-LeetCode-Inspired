@@ -31,6 +31,19 @@ public class GradingService {
     public static class DailyLimitException extends RuntimeException {
     }
 
+    /** This user's gradings for today are used up; others can still submit. */
+    public static class UserDailyLimitException extends RuntimeException {
+        private final int limit;
+
+        public UserDailyLimitException(int limit) {
+            this.limit = limit;
+        }
+
+        public int limit() {
+            return limit;
+        }
+    }
+
     private final AttemptRepository attempts;
     private final JobQueue queue;
     private final GraderProperties graderProps;
@@ -68,11 +81,16 @@ public class GradingService {
         if (queue.countOpen() >= submissionProps.maxBacklog()) {
             throw new OverloadedException();
         }
-        if (submissionProps.dailyLimit() > 0) {
-            // Counted from the attempt table, so the limit survives restarts and sleeping hosts.
+        int perUser = userId == null ? 0 : submissionProps.perUserDaily();
+        if (submissionProps.dailyLimit() > 0 || perUser > 0) {
+            // Counted from the attempt table, so the limits survive restarts and sleeping hosts.
             attempts.lockDailyQuota();
-            if (attempts.countByCreatedAtGreaterThanEqual(Instant.now().truncatedTo(ChronoUnit.DAYS))
-                    >= submissionProps.dailyLimit()) {
+            Instant today = Instant.now().truncatedTo(ChronoUnit.DAYS);
+            if (perUser > 0 && attempts.countByUserIdAndCreatedAtGreaterThanEqual(userId, today) >= perUser) {
+                throw new UserDailyLimitException(perUser);
+            }
+            if (submissionProps.dailyLimit() > 0
+                    && attempts.countByCreatedAtGreaterThanEqual(today) >= submissionProps.dailyLimit()) {
                 throw new DailyLimitException();
             }
         }

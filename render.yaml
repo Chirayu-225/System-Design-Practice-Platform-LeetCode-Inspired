@@ -40,6 +40,8 @@ services:
         value: CF-Connecting-IP
       - key: GRADING_DAILY_LIMIT
         value: "50"
+      - key: GRADING_DAILY_LIMIT_PER_USER
+        value: "10"
       - key: REGISTRATION_OPEN
         value: "true"
 

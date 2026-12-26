@@ -10,6 +10,7 @@ import dev.scaleit.grading.GradingService;
 import dev.scaleit.grading.GradingService.DailyLimitException;
 import dev.scaleit.grading.GradingService.IdempotencyConflictException;
 import dev.scaleit.grading.GradingService.OverloadedException;
+import dev.scaleit.grading.GradingService.UserDailyLimitException;
 import dev.scaleit.repo.AttemptRepository;
 import dev.scaleit.repo.DimensionScoreRepository;
 import dev.scaleit.repo.ProblemRepository;
@@ -89,6 +90,9 @@ public class AttemptController {
             }
         } catch (IdempotencyConflictException e) {
             return error(model, "This form was already submitted with a different answer. Refresh the page to start a new attempt.");
+        } catch (UserDailyLimitException e) {
+            return error(model, "You have used your %d reviews for today. You can submit again after 00:00 UTC; until then your text stays saved as a draft in this browser."
+                    .formatted(e.limit()));
         } catch (DailyLimitException e) {
             return error(model, "Today's free grading limit for this site has been reached. Please come back tomorrow (it resets at 00:00 UTC).");
         } catch (OverloadedException e) {

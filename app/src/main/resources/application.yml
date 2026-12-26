@@ -87,6 +87,8 @@ scaleit:
     max-backlog: 20     # refuse new submissions while this many jobs are queued or running
     # New gradings accepted per UTC day, all users together: protects the AI quota. 0 = no limit.
     daily-limit: ${GRADING_DAILY_LIMIT:0}
+    # The same for one user, so one account can't use up everyone's day. 0 = no limit.
+    per-user-daily: ${GRADING_DAILY_LIMIT_PER_USER:0}
   proxy:
     # Name of a header that the hosting proxy always overwrites with the real client address
     # (Render, behind Cloudflare: CF-Connecting-IP). Empty = use the socket address.

@@ -113,6 +113,7 @@ The first build takes several minutes.
 | `SESSION_COOKIE_SECURE` | `render.yaml`: `true` | cookie only sent over HTTPS |
 | `CLIENT_IP_HEADER` | `render.yaml`: `CF-Connecting-IP` | visitor address for sign-in throttling |
 | `GRADING_DAILY_LIMIT` | `render.yaml`: `50` | new gradings per UTC day for all users together; `0` = no limit |
+| `GRADING_DAILY_LIMIT_PER_USER` | `render.yaml`: `10` | the same for one user, so one account cannot use up the day; `0` = no limit |
 | `REGISTRATION_OPEN` | `render.yaml`: `true` | `false` stops new accounts; existing ones can still sign in |
 | `PORT`, `RENDER_EXTERNAL_URL` | set by Render | do not add them; the second gives the https callback address |
 | `PUBLIC_URL` | optional, you | only for a custom domain, e.g. `https://scaleit.example.com`; also change the callback URLs in step 3 |
