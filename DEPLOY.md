@@ -127,7 +127,7 @@ The image also sets `SERVER_ADDRESS=0.0.0.0`, JVM memory limits, 4 carrier threa
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | you | if you have only one, leave the other empty |
 | `GRADER_MODE` | `render.yaml`: `llm` | `stub` returns fake grades and uses no quota |
 | `LLM_PROVIDERS` | `render.yaml`: `gemini,groq` | failover order |
-| `GEMINI_MODEL`, `GROQ_MODEL` | `render.yaml` | change if a provider retires a model |
+| `GEMINI_MODEL`, `GROQ_MODEL` | `render.yaml`: `gemini-3.5-flash-lite`, `openai/gpt-oss-120b` | change if a provider retires a model; the grader logs a warning when another model answers |
 | `REWRITE_BELOW` | `render.yaml`: `8.0` | score below which a full rewrite is written |
 | `PORT` | set by Render | do not add it |
 

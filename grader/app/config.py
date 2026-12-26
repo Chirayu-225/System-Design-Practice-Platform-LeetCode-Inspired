@@ -100,7 +100,7 @@ def get_settings() -> Settings:
         mode=mode,
         providers=providers,
         gemini_api_key=gemini_key,
-        gemini_model=_env("GEMINI_MODEL", "gemini-2.5-flash"),
+        gemini_model=_env("GEMINI_MODEL", "gemini-3.5-flash-lite"),
         groq_api_key=groq_key,
         groq_model=_env("GROQ_MODEL", "openai/gpt-oss-120b"),
         rewrite_below=float(_env("REWRITE_BELOW", "8.0")),

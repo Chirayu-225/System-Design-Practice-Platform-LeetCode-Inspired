@@ -17,7 +17,7 @@ from app.contract import CONTRACT_VERSION, ERROR_CODES, IMPROVEMENT_KINDS
 from app.errors import Deadline, GradingError
 from app.grader import LLMGrader
 from app.main import app
-from app.providers import GroqProvider, LLMResult, ProviderRouter
+from app.providers import GeminiProvider, GroqProvider, LLMResult, ProviderRouter
 from app.schemas import GradeRequest, ImprovementKind, ImproveRequest, LLMGrade
 
 get_settings.cache_clear()
@@ -266,6 +266,62 @@ async def test_groq_success_parses_text_and_usage():
     async with httpx.AsyncClient(transport=transport) as c:
         r = await GroqProvider("k", "llama", c).complete("s", "u", json_mode=True, timeout=5)
     assert (r.text, r.model, r.input_tokens, r.output_tokens) == ("{}", "groq/llama", 12, 3)
+
+
+async def _gemini(model, reported, sent=None):
+    body = {"candidates": [{"content": {"parts": [{"text": "{}"}]}}], "usageMetadata": {"promptTokenCount": 12}}
+    if reported is not None:
+        body["modelVersion"] = reported
+
+    def answer(req):
+        if sent is not None:
+            sent.append(req)
+        return httpx.Response(200, json=body)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as c:
+        return await GeminiProvider("k", model, c).complete("s", "u", json_mode=True, timeout=5)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("configured,reported,stored,warns", [
+    ("gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini/gemini-3.5-flash-lite", True),  # Google's redirect
+    ("gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini/gemini-3.5-flash-lite", True),  # a prefix, but another model
+    ("gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini/gemini-3.5-flash-lite", False),
+    ("gemini-3.5-flash-lite", "gemini-3.5-flash-lite-001", "gemini/gemini-3.5-flash-lite-001", False),  # same model, dated
+    ("gemini-3.5-flash-lite", None, "gemini/gemini-3.5-flash-lite", False),
+    ("gemini-3.5-flash-lite", "x" * 500, ("gemini/" + "x" * 500)[:80], True),  # the database column holds 80
+])
+async def test_the_model_that_answered_is_stored_and_a_different_one_is_logged(configured, reported, stored, warns, caplog):
+    with caplog.at_level("WARNING", logger="grader.providers"):
+        result = await _gemini(configured, reported)
+    assert result.model == stored
+    assert ("answered instead of" in caplog.text) is warns
+
+
+@pytest.mark.anyio
+async def test_groq_stores_the_model_that_answered():
+    body = {"model": "openai/gpt-oss-20b", "choices": [{"message": {"content": "{}"}}]}
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, json=body))
+    async with httpx.AsyncClient(transport=transport) as c:
+        r = await GroqProvider("k", "openai/gpt-oss-120b", c).complete("s", "u", json_mode=True, timeout=5)
+    assert r.model == "groq/openai/gpt-oss-20b"
+
+
+@pytest.mark.anyio
+async def test_gemini_gets_no_sampling_parameters():
+    # Deprecated: ignored by the current models, and Google says later ones may answer 400.
+    sent = []
+    await _gemini("gemini-3.5-flash-lite", "gemini-3.5-flash-lite", sent)
+    config = __import__("json").loads(sent[0].content)["generationConfig"]
+    assert not {"temperature", "topP", "topK"} & set(config)
+    assert config["responseMimeType"] == "application/json" and config["maxOutputTokens"] == 8192
+
+
+def test_the_retired_gemini_model_is_configured_nowhere():
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    for name in ("render.yaml", ".env.example", "grader/app/config.py"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert "gemini-2.5-flash" not in text and "gemini-3.5-flash-lite" in text, name
 
 
 # ---------- OS environment overriding .env ----------

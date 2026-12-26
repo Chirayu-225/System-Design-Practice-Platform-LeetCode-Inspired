@@ -69,7 +69,8 @@ def improvement_kind(overall: float, rewrite_below: float) -> str:
 class LLMGrader:
     """
     /grade and /improve are separate calls so a failed improvement never throws away a finished grade.
-    Consistency comes from temperature 0, a fixed rubric, fixed dimensions and schema validation.
+    Consistency comes from a fixed rubric, fixed dimensions and schema validation, plus temperature 0 where the
+    provider still honours it (Groq). Gemini has no such setting any more, so repeated scores can differ.
     """
 
     def __init__(self, settings: Settings, router: ProviderRouter):

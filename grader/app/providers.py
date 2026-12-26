@@ -34,6 +34,19 @@ class Provider(Protocol):
     async def complete(self, system: str, user: str, *, json_mode: bool, timeout: float) -> LLMResult: ...
 
 
+def _answered_by(provider: str, configured: str, reported: str | None) -> str:
+    """
+    "provider/model" of the model that really answered. A provider may route a retired model name to another
+    model without an error, so the configured name alone would make the stored record untrue.
+    """
+    actual = (reported or configured).removeprefix("models/")
+    # "name-001" is a dated release of "name"; anything else is another model.
+    if not re.fullmatch(re.escape(configured) + r"(-\d+)*", actual):
+        log.warning("%s: model %s answered instead of the configured %s; scores may differ. Check the model setting.",
+                    provider, actual[:80], configured)
+    return f"{provider}/{actual}"[:80]  # attempt.grade_model holds 80 characters
+
+
 def _retry_after(resp: httpx.Response) -> float | None:
     header = resp.headers.get("retry-after")
     if header:
@@ -92,7 +105,8 @@ class GeminiProvider:
         self.api_key, self.model, self.client = api_key, model, client
 
     async def complete(self, system: str, user: str, *, json_mode: bool, timeout: float) -> LLMResult:
-        config: dict = {"temperature": 0, "maxOutputTokens": 8192}
+        # No temperature: Gemini 3.5 and later ignore it, and Google says future models may refuse it.
+        config: dict = {"maxOutputTokens": 8192}
         if json_mode:
             config["responseMimeType"] = "application/json"
         data = await _post(
@@ -111,7 +125,7 @@ class GeminiProvider:
         parts = (candidates[0].get("content") or {}).get("parts", []) if candidates else []
         text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         usage = data.get("usageMetadata", {})
-        return LLMResult(text=text, model=f"gemini/{self.model}",
+        return LLMResult(text=text, model=_answered_by(self.name, self.model, data.get("modelVersion")),
                          input_tokens=usage.get("promptTokenCount", 0),
                          output_tokens=usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0))
 
@@ -137,7 +151,7 @@ class GroqProvider:
         choices = data.get("choices") or []
         text = (choices[0].get("message") or {}).get("content") or "" if choices else ""
         usage = data.get("usage", {})
-        return LLMResult(text=text, model=f"groq/{self.model}",
+        return LLMResult(text=text, model=_answered_by(self.name, self.model, data.get("model")),
                          input_tokens=usage.get("prompt_tokens", 0),
                          output_tokens=usage.get("completion_tokens", 0))
 
